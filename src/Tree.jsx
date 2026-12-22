@@ -6,12 +6,8 @@ export const SLOTS = [
   [130,330],[270,335],[170,285],[240,280],[200,230],[155,205],[248,208],[200,160],
 ]
 export const COLORS = [
-  ['#d75b55','#ffd99b'], ['#3976c5','#d6edff'], ['#dba342','#fff0bd'], ['#39a27b','#d6f4d5'],
-]
-export const ORNAMENT_STYLES = [
-  { value: 'sphere', label: 'Boule' },
-  { value: 'star', label: 'Étoile' },
-  { value: 'crystal', label: 'Cristal' },
+  ['#c9474d','#ffd6b2'], ['#3976c5','#d6edff'], ['#dba342','#fff0bd'],
+  ['#23815c','#d6f4d5'], ['#8b5eb5','#ead7ff'], ['#b8c4d1','#f3f7ff'],
 ]
 
 const TIERS = [
@@ -113,8 +109,8 @@ function makeGlowTexture() {
 }
 
 function createScene(scene) {
-  scene.background = new THREE.Color('#11152d')
-  scene.fog = new THREE.FogExp2('#11152d', 0.024)
+  scene.background = null
+  scene.fog = new THREE.FogExp2('#101a31', 0.012)
 
   const tree = new THREE.Group()
   tree.scale.setScalar(1.08)
@@ -164,7 +160,7 @@ function createScene(scene) {
   sprigs.instanceMatrix.needsUpdate = true
   tree.add(sprigs)
 
-  const patchEdges = new THREE.EdgesGeometry(new THREE.ShapeGeometry(makePatchShape(0.32, 0.44)))
+  const patchEdges = new THREE.EdgesGeometry(new THREE.ShapeGeometry(makePatchShape(0.22, 0.32)))
   const stitchMaterial = new THREE.LineDashedMaterial({ color: '#f3dda9', dashSize: 0.025, gapSize: 0.024, transparent: true, opacity: 0.82 })
   const patchPositions = [
     [-0.58, 1.58, 1.01, '#b44d4e', -0.12],
@@ -178,19 +174,13 @@ function createScene(scene) {
     patch.position.set(x, y, z)
     patch.rotation.z = rotation
     const fabric = new THREE.Mesh(
-      new THREE.ShapeGeometry(makePatchShape(0.32, 0.44)),
+      new THREE.ShapeGeometry(makePatchShape(0.22, 0.32)),
       new THREE.MeshStandardMaterial({ color, roughness: 0.86, side: THREE.DoubleSide }),
     )
     const stitches = new THREE.LineSegments(patchEdges, stitchMaterial)
     stitches.computeLineDistances()
     stitches.position.z = 0.012
-    const embroidery = new THREE.Mesh(
-      makeStar(),
-      new THREE.MeshStandardMaterial({ color: '#ffe8a1', emissive: '#a66c25', emissiveIntensity: 0.12, side: THREE.DoubleSide }),
-    )
-    embroidery.scale.setScalar(0.27)
-    embroidery.position.z = 0.04
-    patch.add(fabric, stitches, embroidery)
+    patch.add(fabric, stitches)
     tree.add(patch)
   })
 
@@ -265,7 +255,7 @@ function createScene(scene) {
   // Le sol reprend exactement la teinte du ciel : aucune ligne d'horizon grise ne coupe la scène.
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(100, 100),
-    new THREE.MeshBasicMaterial({ color: '#11152d', side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: '#0b1428', side: THREE.DoubleSide }),
   )
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.08
@@ -334,11 +324,10 @@ function createScene(scene) {
   return { tree, bulbs, bulbBaseColors, star, starLight, starGlow, starField, lighting, ornaments, flakeGeometry }
 }
 
-export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentStyle, canvasRef }) {
+export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
   const hostRef = useRef(null)
   const sceneRef = useRef(null)
   const onPickRef = useRef(onPick)
-  const onReadyRef = useRef(onReady)
   const fallbackGroupRef = useRef(null)
   const fallbackDragRef = useRef({ pointerId: null, lastX: 0, lastY: 0, moved: false, yaw: 0, wishId: null })
   const renderedWishIdsRef = useRef(new Set())
@@ -348,14 +337,6 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
   useEffect(() => {
     onPickRef.current = onPick
   }, [onPick])
-
-  useEffect(() => {
-    onReadyRef.current = onReady
-  }, [onReady])
-
-  useEffect(() => {
-    if (webglUnavailable) onReadyRef.current?.()
-  }, [webglUnavailable])
 
   useEffect(() => {
     const host = hostRef.current
@@ -369,6 +350,7 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
       antialias: true,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
+      alpha: true,
     })
     if (!context) {
       setWebglUnavailable(true)
@@ -377,7 +359,7 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
 
     let renderer
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
+      renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' })
     } catch {
       setWebglUnavailable(true)
       return undefined
@@ -402,14 +384,10 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
       const width = Math.max(host.clientWidth, 1)
       const height = Math.max(host.clientHeight, 1)
       const narrow = width < 620
-      const short = height < 420
-      const targetY = narrow && !short ? 3.45 : short ? 2.5 : 2.8
+      const targetY = 2.8
       camera.aspect = width / height
-      const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-      const horizontalFit = (narrow ? 6.3 : 7.3) / (2 * tangent * camera.aspect)
-      const verticalFit = (narrow && !short ? 8.1 : 7.2) / (2 * tangent)
-      const minimumDistance = narrow || short ? 15.5 : 16.5
-      const distance = Math.max(minimumDistance, horizontalFit, verticalFit)
+      const horizontalFit = 7.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
+      const distance = Math.max(narrow ? 17.5 : 16.5, horizontalFit)
       camera.position.set(0, targetY + 0.72, distance)
       camera.lookAt(0, targetY, 0)
       camera.updateProjectionMatrix()
@@ -490,7 +468,6 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
     canvas.addEventListener('pointercancel', cancelDrag)
     if (!resizeObserver) window.addEventListener('resize', resize)
     resize()
-    onReadyRef.current?.()
     sceneRef.current = { scene, camera, renderer, tree, bulbs, star, starLight, starGlow, starField, lighting, ornaments, clock }
 
     if (reducedMotion) {
@@ -666,14 +643,8 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
         : null
 
       const color = COLORS[((wish.color % COLORS.length) + COLORS.length) % COLORS.length][0]
-      const ornamentGeometry = ornamentStyle === 'star'
-        ? makeStar()
-        : ornamentStyle === 'crystal'
-          ? new THREE.OctahedronGeometry(0.2, 0)
-          : new THREE.SphereGeometry(0.16, 28, 24)
-      if (ornamentStyle === 'star') ornamentGeometry.scale(0.42, 0.42, 0.42)
       const ball = new THREE.Mesh(
-        ornamentGeometry,
+        new THREE.SphereGeometry(0.16, 28, 24),
         new THREE.MeshPhysicalMaterial({
           color,
           metalness: 0.28,
@@ -725,7 +696,7 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
     renderedWishIdsRef.current = nextIds
     ornamentsInitializedRef.current = true
     current.renderer.render(current.scene, current.camera)
-  }, [wishes, ornamentStyle])
+  }, [wishes])
 
   useEffect(() => {
     const current = sceneRef.current
@@ -778,9 +749,8 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
                   [157, 354, '#e7d5af'], [243, 354, '#b44d4e'], [200, 280, '#d8ad58'],
                 ].map(([x, y, color], index) => (
                   <g key={index} transform={`translate(${x} ${y})`}>
-                    <path d="M0 -14 11 0 0 14 -11 0Z" fill={color} stroke="#f3dda9" strokeWidth="1.2" />
-                    <path d="M0 -10 7 0 0 10 -7 0Z" fill="none" stroke="#f3dda9" strokeWidth="0.8" strokeDasharray="1.5 2" />
-                    <path d="M0 -5 2 -2 5 0 2 2 0 5 -2 2 -5 0 -2 -2Z" fill="#ffe8a1" />
+                    <path d="M0 -12 9 0 0 12 -9 0Z" fill={color} stroke="#f3dda9" strokeWidth="1.2" />
+                    <path d="M0 -8 5.5 0 0 8 -5.5 0Z" fill="none" stroke="#f3dda9" strokeWidth="0.8" strokeDasharray="1.5 2" />
                   </g>
                 ))}
               </g>
@@ -800,24 +770,14 @@ export default function Tree({ lit, wishes, picked, onPick, onReady, ornamentSty
               const radius = 132 * (1 - progress) + 15
               const x = 200 + Math.sin(angle) * radius
               const y = 486 - progress * 342
-              const ornamentPath = ornamentStyle === 'star'
-                ? `M${x} ${y - 18}L${x + 4} ${y - 5}L${x + 17} ${y}L${x + 4} ${y + 5}L${x} ${y + 18}L${x - 4} ${y + 5}L${x - 17} ${y}L${x - 4} ${y - 5}Z`
-                : `M${x} ${y - 17}L${x + 13} ${y}L${x} ${y + 17}L${x - 13} ${y}Z`
               return (
                 <g key={wish.id} data-wish-id={wish.id} className="fallback-ornament" tabIndex="0" role="button"
                   aria-label={`Lire le vœu : ${wish.text}`}
                   onKeyDown={event => (event.key === 'Enter' || event.key === ' ') && (event.preventDefault(), onPick(wish))}>
-                  {ornamentStyle === 'sphere' ? (
-                    <>
-                      <circle className={picked?.id === wish.id ? 'fallback-ball is-selected' : 'fallback-ball'}
-                        cx={x} cy={y} r={picked?.id === wish.id ? 19 : 15}
-                        fill={COLORS[wish.color % COLORS.length][0]} stroke="#fff1cc" strokeWidth="2" />
-                      <circle cx={x - 4} cy={y - 5} r="4" fill="#fff" opacity="0.58" />
-                    </>
-                  ) : (
-                    <path className={picked?.id === wish.id ? 'fallback-ball is-selected' : 'fallback-ball'}
-                      d={ornamentPath} fill={COLORS[wish.color % COLORS.length][0]} stroke="#fff1cc" strokeWidth="2" />
-                  )}
+                  <circle className={picked?.id === wish.id ? 'fallback-ball is-selected' : 'fallback-ball'}
+                    cx={x} cy={y} r={picked?.id === wish.id ? 19 : 15}
+                    fill={COLORS[wish.color % COLORS.length][0]} stroke="#fff1cc" strokeWidth="2" />
+                  <circle cx={x - 4} cy={y - 5} r="4" fill="#fff" opacity="0.58" />
                 </g>
               )
               })}

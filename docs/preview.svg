@@ -1,230 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg"
-     width="1600" height="1000" viewBox="0 0 1600 1000">
-
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">Le sapin des vœux</title>
+  <desc id="desc">Aperçu illustré de la plateforme dans un village de Noël enneigé, avec un sapin illuminé et les boutons de navigation.</desc>
   <defs>
-    <radialGradient id="bg">
-      <stop offset="0%" stop-color="#202343"/>
-      <stop offset="100%" stop-color="#0b0d20"/>
-    </radialGradient>
-
-    <linearGradient id="tree" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#48a984"/>
-      <stop offset="50%" stop-color="#167451"/>
-      <stop offset="100%" stop-color="#073e35"/>
-    </linearGradient>
-
-    <linearGradient id="gold">
-      <stop offset="0%" stop-color="#fff0ba"/>
-      <stop offset="50%" stop-color="#e5bd69"/>
-      <stop offset="100%" stop-color="#a87b35"/>
-    </linearGradient>
-
-    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#292d4b"/>
-      <stop offset="100%" stop-color="#15182f"/>
-    </linearGradient>
-
-    <radialGradient id="glow">
-      <stop offset="0%" stop-color="#fff3bb" stop-opacity=".5"/>
-      <stop offset="100%" stop-color="#fff3bb" stop-opacity="0"/>
-    </radialGradient>
-
-    <filter id="blur">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071326"/><stop offset=".55" stop-color="#102744"/><stop offset="1" stop-color="#071326"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#f3c86f" stop-opacity=".36"/><stop offset="1" stop-color="#f3c86f" stop-opacity="0"/></radialGradient>
+    <linearGradient id="pine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#318866"/><stop offset=".55" stop-color="#176347"/><stop offset="1" stop-color="#073d32"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0b8"/><stop offset=".5" stop-color="#f1c469"/><stop offset="1" stop-color="#bd8737"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#233956" stop-opacity=".94"/><stop offset="1" stop-color="#0a1a30" stop-opacity=".96"/></linearGradient>
+    <filter id="softGlow"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="smallGlow"><feGaussianBlur stdDeviation="5"/></filter>
   </defs>
-
-  <!-- Fond -->
-  <rect width="1600" height="1000" fill="url(#bg)"/>
-
-  <!-- Étoiles -->
-  <g fill="#f4e6bb">
-    <circle cx="120" cy="170" r="2" opacity=".5"/>
-    <circle cx="260" cy="290" r="2" opacity=".35"/>
-    <circle cx="430" cy="120" r="2" opacity=".5"/>
-    <circle cx="560" cy="245" r="1.5" opacity=".4"/>
-    <circle cx="1030" cy="130" r="2" opacity=".5"/>
-    <circle cx="1170" cy="240" r="2" opacity=".4"/>
-    <circle cx="1400" cy="155" r="2" opacity=".5"/>
-    <circle cx="1480" cy="340" r="2" opacity=".4"/>
-    <circle cx="300" cy="510" r="2" opacity=".3"/>
-    <circle cx="1310" cy="490" r="2" opacity=".4"/>
-    <circle cx="115" cy="620" r="2" opacity=".5"/>
-    <circle cx="1460" cy="620" r="2" opacity=".3"/>
-    <circle cx="700" cy="90" r="2" opacity=".4"/>
-    <circle cx="920" cy="320" r="2" opacity=".5"/>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="1030" cy="430" rx="440" ry="440" fill="url(#halo)"/>
+  <g fill="#e9f0ff" opacity=".75">
+    <circle cx="70" cy="110" r="2"/><circle cx="180" cy="210" r="1.5"/><circle cx="310" cy="85" r="2"/><circle cx="480" cy="190" r="1.5"/><circle cx="710" cy="110" r="2"/><circle cx="860" cy="215" r="1.5"/><circle cx="1210" cy="90" r="2"/><circle cx="1450" cy="165" r="1.5"/><circle cx="1510" cy="320" r="2"/><circle cx="600" cy="360" r="1.5"/><circle cx="1320" cy="390" r="2"/><circle cx="250" cy="440" r="1.5"/><circle cx="90" cy="560" r="2"/>
   </g>
-
-  <!-- En-tête -->
+  <!-- distant firs -->
+  <g fill="#0b2a37" opacity=".9">
+    <path d="M0 650 65 470 130 650ZM95 680 175 430 255 680ZM1260 665 1330 440 1400 665ZM1400 675 1490 405 1580 675Z"/>
+  </g>
+  <!-- cabin -->
+  <g transform="translate(1240 405)">
+    <path d="M0 125 130 15 275 125V300H0Z" fill="#4b382f" stroke="#9e7751" stroke-width="7"/>
+    <path d="M-25 130 130 -8 300 130" fill="none" stroke="#d9e4ef" stroke-width="24" stroke-linejoin="round"/>
+    <path d="M96 300V175Q130 125 165 175V300" fill="#bd8741" stroke="#e8c47c" stroke-width="7"/>
+    <rect x="28" y="158" width="48" height="57" rx="3" fill="#f9c96c"/><rect x="205" y="158" width="42" height="57" rx="3" fill="#f9c96c"/>
+    <path d="M52 158v57M28 187h48M226 158v57M205 187h42" stroke="#634733" stroke-width="5"/>
+    <path d="M40 119q22 -38 44 0M204 119q22 -38 44 0" fill="none" stroke="#e7bf6e" stroke-width="8"/>
+    <path d="M214 24V-22h32v72" fill="#4b382f" stroke="#b18a60" stroke-width="5"/>
+  </g>
+  <!-- snow ground -->
+  <path d="M0 715Q280 665 510 720T1020 710T1600 700V900H0Z" fill="#d5e0eb" opacity=".92"/>
+  <path d="M0 765Q310 705 580 760T1120 756T1600 740V900H0Z" fill="#edf2f5" opacity=".6"/>
+  <!-- tree glow and trunk -->
+  <ellipse cx="850" cy="575" rx="300" ry="260" fill="#f2c76e" opacity=".15" filter="url(#softGlow)"/>
+  <rect x="812" y="630" width="76" height="150" rx="12" fill="#64432f"/>
+  <!-- tree layers -->
+  <path d="M850 160 660 470H1040Z" fill="url(#pine)"/>
+  <path d="M850 255 595 630H1105Z" fill="url(#pine)"/>
+  <path d="M850 365 520 760H1180Z" fill="url(#pine)"/>
+  <path d="M850 160 660 470 760 438 710 475 850 400Z" fill="#0a493a" opacity=".65"/>
+  <path d="M850 255 595 630 715 585 655 630 850 535Z" fill="#0a493a" opacity=".65"/>
+  <path d="M850 365 520 760 690 700 610 760 850 650Z" fill="#0a493a" opacity=".65"/>
+  <!-- light garlands -->
+  <g fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round">
+    <path d="M770 285Q850 350 930 285"/><path d="M690 445Q850 535 1010 445"/><path d="M620 590Q850 715 1080 590"/>
+  </g>
+  <g fill="#ffe6a0" filter="url(#smallGlow)"><circle cx="770" cy="285" r="8"/><circle cx="850" cy="326" r="8"/><circle cx="930" cy="285" r="8"/><circle cx="690" cy="445" r="8"/><circle cx="770" cy="500" r="8"/><circle cx="930" cy="500" r="8"/><circle cx="1010" cy="445" r="8"/><circle cx="620" cy="590" r="8"/><circle cx="740" cy="660" r="8"/><circle cx="850" cy="690" r="8"/><circle cx="960" cy="660" r="8"/><circle cx="1080" cy="590" r="8"/></g>
+  <g fill="#ffe9ac"><circle cx="770" cy="285" r="4"/><circle cx="850" cy="326" r="4"/><circle cx="930" cy="285" r="4"/><circle cx="690" cy="445" r="4"/><circle cx="770" cy="500" r="4"/><circle cx="930" cy="500" r="4"/><circle cx="1010" cy="445" r="4"/><circle cx="620" cy="590" r="4"/><circle cx="740" cy="660" r="4"/><circle cx="850" cy="690" r="4"/><circle cx="960" cy="660" r="4"/><circle cx="1080" cy="590" r="4"/></g>
+  <!-- baubles -->
+  <g stroke="#f7dfa8" stroke-width="3">
+    <circle cx="740" cy="420" r="24" fill="#b93c45"/><circle cx="960" cy="385" r="23" fill="#d4a44d"/><circle cx="680" cy="575" r="25" fill="#3979ae"/><circle cx="1010" cy="565" r="24" fill="#b93c45"/><circle cx="835" cy="505" r="20" fill="#d4a44d"/><circle cx="900" cy="655" r="25" fill="#287c5a"/>
+  </g>
+  <!-- star -->
+  <circle cx="850" cy="105" r="75" fill="#f4c66f" opacity=".28" filter="url(#softGlow)"/>
+  <path d="m850 39 17 43 46 3-36 29 12 45-39-26-39 26 12-45-36-29 46-3Z" fill="url(#gold)" stroke="#fff0c2" stroke-width="4"/>
+  <!-- gifts -->
+  <g stroke="#e8c77d" stroke-width="4"><rect x="580" y="720" width="90" height="82" rx="5" fill="#a93d4b"/><rect x="620" y="720" width="13" height="82" fill="#f1ca72"/><rect x="570" y="705" width="110" height="19" rx="4" fill="#c55a60"/><rect x="1025" y="730" width="100" height="72" rx="5" fill="#246c55"/><rect x="1068" y="730" width="14" height="72" fill="#f1ca72"/><rect x="1015" y="715" width="120" height="19" rx="4" fill="#318c6b"/></g>
+  <!-- top nav -->
+  <rect x="44" y="30" width="1512" height="76" rx="22" fill="#06172c" fill-opacity=".62" stroke="#d2c3a1" stroke-opacity=".18"/>
+  <g font-family="Arial, sans-serif" fill="#f5eddf">
+    <text x="95" y="77" font-family="Georgia,serif" font-size="31" font-weight="bold">Le sapin <tspan fill="#f4c76f" font-style="italic">des vœux</tspan></text>
+    <text x="565" y="76" font-size="17" fill="#f4cf7e">⌂  Accueil</text><text x="720" y="76" font-size="17">◉  Personnaliser</text><text x="930" y="76" font-size="17">✧  Mes vœux</text><text x="1090" y="76" font-size="17">↗  Partager</text>
+    <text x="1430" y="76" font-size="16" fill="#f3c66e">♫  Musique</text>
+  </g>
+  <!-- hero content -->
   <g font-family="Arial, sans-serif">
-    <text x="90" y="75" fill="#e9c77e"
-          font-size="15" font-weight="bold" letter-spacing="4">
-      CHRISTMAS DEV CHALLENGE · 2026
-    </text>
-
-    <text x="90" y="145" fill="#fff2cf"
-          font-family="Georgia, serif"
-          font-size="65" font-weight="bold">
-      Le sapin
-      <tspan fill="#e8c477" font-style="italic"> des vœux</tspan>
-    </text>
-
-    <text x="93" y="185" fill="#a9a8b7" font-size="21">
-      Une lumière pour chaque souhait.
-    </text>
-
-    <text x="1370" y="100" fill="#f6e9c8"
-          font-family="Georgia, serif" font-size="45">
-      03<tspan fill="#77798e" font-size="30"> / 16</tspan>
-    </text>
-
-    <text x="1374" y="130" fill="#aaa9b7" font-size="14">
-      VŒUX ACCROCHÉS
-    </text>
+    <rect x="82" y="220" width="370" height="38" rx="19" fill="#132b48" stroke="#d6b268" stroke-opacity=".55"/>
+    <text x="105" y="245" fill="#f4cf7e" font-size="15" letter-spacing="2">CHRISTMAS DEV CHALLENGE · 2026</text>
+    <text x="82" y="345" fill="#fff3df" font-family="Georgia,serif" font-size="82" font-weight="bold">Cette année,</text>
+    <text x="82" y="432" fill="#f4c76f" font-family="Georgia,serif" font-size="82" font-style="italic" font-weight="bold">faisons briller</text>
+    <text x="82" y="520" fill="#fff3df" font-family="Georgia,serif" font-size="82" font-weight="bold">nos vœux.</text>
+    <text x="86" y="572" fill="#d8e0e9" font-size="21">Accrochez un souhait à notre sapin de Noël</text>
+    <text x="86" y="602" fill="#d8e0e9" font-size="21">et partagez la magie des fêtes avec vos proches.</text>
+    <rect x="86" y="648" width="260" height="58" rx="29" fill="url(#gold)"/><text x="126" y="684" fill="#192338" font-size="19" font-weight="bold">Créer mon sapin  →</text>
+    <rect x="365" y="648" width="260" height="58" rx="29" fill="#0b1d35" fill-opacity=".86" stroke="#f1d69a" stroke-width="1.5"/><text x="405" y="684" fill="#f6eddf" font-size="18">Découvrir les vœux</text>
   </g>
-
-  <!-- Halo lumineux -->
-  <ellipse cx="800" cy="420" rx="300" ry="300"
-           fill="#38ae80" opacity=".15" filter="url(#blur)"/>
-
-  <!-- Socle enneigé -->
-  <ellipse cx="800" cy="712" rx="330" ry="35"
-           fill="#bfc8d6" opacity=".8"/>
-
-  <!-- Tronc -->
-  <path d="M765 620 L765 700 Q800 716 835 700 L835 620 Z"
-        fill="#65442f"/>
-
-  <!-- Sapin -->
-  <g fill="url(#tree)">
-    <path d="M800 190 L670 415 L930 415 Z"/>
-    <path d="M800 275 L610 520 L990 520 Z"/>
-    <path d="M800 365 L555 630 L1045 630 Z"/>
-  </g>
-
-  <!-- Détails des branches -->
-  <g fill="#0a503b" opacity=".75">
-    <path d="M800 190 L670 415 L735 385 L705 410 L770 370 Z"/>
-    <path d="M800 275 L610 520 L690 485 L650 525 L790 465 Z"/>
-    <path d="M800 365 L555 630 L655 585 L600 630 L790 565 Z"/>
-  </g>
-
-  <!-- Guirlandes dorées -->
-  <g fill="none" stroke="url(#gold)"
-     stroke-width="5" stroke-linecap="round">
-    <path d="M755 300 Q800 350 850 300"/>
-    <path d="M690 425 Q800 490 910 425"/>
-    <path d="M630 545 Q800 625 970 545"/>
-  </g>
-
-  <!-- Ampoules -->
-  <g fill="#f9dfa0">
-    <circle cx="755" cy="300" r="7"/>
-    <circle cx="800" cy="326" r="7"/>
-    <circle cx="850" cy="300" r="7"/>
-    <circle cx="690" cy="425" r="7"/>
-    <circle cx="745" cy="457" r="7"/>
-    <circle cx="800" cy="472" r="7"/>
-    <circle cx="855" cy="457" r="7"/>
-    <circle cx="910" cy="425" r="7"/>
-    <circle cx="630" cy="545" r="7"/>
-    <circle cx="715" cy="580" r="7"/>
-    <circle cx="800" cy="595" r="7"/>
-    <circle cx="885" cy="580" r="7"/>
-    <circle cx="970" cy="545" r="7"/>
-  </g>
-
-  <!-- Boules -->
-  <g stroke="#d4b06b" stroke-width="2">
-    <circle cx="730" cy="390" r="15" fill="#d75b55"/>
-    <circle cx="865" cy="440" r="15" fill="#3976c5"/>
-    <circle cx="700" cy="545" r="17" fill="#dba342"/>
-    <circle cx="920" cy="570" r="16" fill="#39a27b"/>
-    <circle cx="800" cy="505" r="12" fill="#d75b55"/>
-  </g>
-
-  <!-- Halo et étoile -->
-  <circle cx="800" cy="145" r="75"
-          fill="url(#glow)" filter="url(#blur)"/>
-
-  <polygon points="800,92 815,130 855,132 824,157
-                   835,197 800,174 765,197 776,157
-                   745,132 785,130"
-           fill="url(#gold)" stroke="#fff0bd" stroke-width="3"/>
-
-  <!-- Cadeaux -->
-  <g stroke="#d9bd7c" stroke-width="2">
-    <rect x="590" y="675" width="75" height="55" rx="4"
-          fill="#a73f55"/>
-    <rect x="625" y="675" width="12" height="55"
-          fill="#e7c779"/>
-    <rect x="575" y="668" width="105" height="12" rx="3"
-          fill="#c85b6c"/>
-
-    <rect x="920" y="678" width="70" height="52" rx="4"
-          fill="#1b735b"/>
-    <rect x="948" y="678" width="12" height="52"
-          fill="#e7c779"/>
-    <rect x="905" y="667" width="100" height="13" rx="3"
-          fill="#359a79"/>
-
-    <rect x="830" y="690" width="65" height="40" rx="3"
-          fill="#bd9149"/>
-    <rect x="855" y="690" width="10" height="40"
-          fill="#f5df9e"/>
-    <rect x="820" y="680" width="85" height="11" rx="3"
-          fill="#dbb35f"/>
-  </g>
-
-  <!-- Panneau de personnalisation -->
-  <rect x="255" y="775" width="1090" height="185"
-        rx="30" fill="url(#panel)"
-        stroke="#77758a" stroke-opacity=".45"/>
-
-  <g font-family="Arial, sans-serif">
-    <text x="315" y="825" fill="#e8c477"
-          font-size="14" letter-spacing="3" font-weight="bold">
-      LE RITUEL DES VŒUX
-    </text>
-
-    <text x="315" y="855" fill="#d6d3df" font-size="16">
-      Ajoutez votre souhait et choisissez la couleur de votre boule.
-    </text>
-
-    <rect x="315" y="880" width="570" height="55"
-          rx="14" fill="#f8f1df"/>
-
-    <text x="340" y="915" fill="#88818b" font-size="18">
-      Écrivez un vœu à accrocher...
-    </text>
-
-    <rect x="905" y="880" width="185" height="55"
-          rx="14" fill="url(#gold)"/>
-
-    <text x="997" y="915" fill="#332b25"
-          text-anchor="middle" font-size="18" font-weight="bold">
-      Accrocher ✦
-    </text>
-
-    <!-- Couleurs -->
-    <g stroke="#fff0d4" stroke-width="2">
-      <circle cx="1150" cy="850" r="17" fill="#d75b55"/>
-      <circle cx="1200" cy="850" r="17" fill="#3976c5"/>
-      <circle cx="1250" cy="850" r="17" fill="#dba342"/>
-      <circle cx="1300" cy="850" r="17" fill="#39a27b"/>
-    </g>
-
-    <text x="1150" y="910" fill="#b6b2c1"
-          text-anchor="middle" font-size="15">
-      Personnalisez votre sapin
-    </text>
-  </g>
-
-  <!-- Pied de page -->
-  <text x="800" y="985" text-anchor="middle"
-        fill="#858397" font-family="Arial, sans-serif"
-        font-size="13" letter-spacing="2">
-    CHRISTMAS DEV CHALLENGE 2026 · BÉNIN
-  </text>
-
+  <!-- footer ribbon -->
+  <rect x="255" y="818" width="1090" height="62" rx="22" fill="url(#panel)" stroke="#e7d4ae" stroke-opacity=".28"/>
+  <g font-family="Arial, sans-serif" fill="#f1e8d7" font-size="16"><text x="315" y="856">✧  Personnalisez votre sapin</text><text x="625" y="856">✦  Accrochez vos vœux</text><text x="930" y="856">↗  Partagez la magie</text><text x="1190" y="856">♡  Expérience 3D</text></g>
 </svg>

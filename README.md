@@ -1,151 +1,87 @@
-# 🎄 Le sapin des vœux
+# Le sapin des vœux
+
+**Une lumière pour chaque souhait.**
+
+Une expérience de Noël interactive réalisée dans le cadre du **Christmas Dev Challenge 2026 – Bénin**. Les visiteurs peuvent découvrir un sapin en 3D, choisir la couleur de leurs décorations, accrocher leurs souhaits et partager une image de leur création.
 
 <p align="center">
-  <strong>Une lumière pour chaque souhait.</strong>
+  <img src="docs/preview.svg" alt="Aperçu de la plateforme Le sapin des vœux" width="100%" />
 </p>
 
-<p align="center">
-  Une expérience de Noël interactive et immersive développée dans le cadre du Christmas Dev Challenge 2026 au Bénin.
-</p>
+## L'expérience
 
-<p align="center">
-  <img src="docs/preview.svg" alt="Aperçu de la plateforme Le sapin des vœux" width="100%">
-</p>
+La plateforme s'organise autour de quatre espaces :
 
-## À propos du projet
-
-**Le sapin des vœux** est une expérience web interactive qui invite chaque visiteur à accrocher un souhait sur un sapin de Noël en 3D.
-
-Chaque souhait devient une boule de Noël lumineuse qui vient décorer progressivement le sapin. Le visiteur peut personnaliser sa décoration, explorer le sapin, découvrir les souhaits déjà accrochés et partager son expérience.
-
-L'objectif est de proposer une expérience numérique de Noël à la fois esthétique, interactive et accessible.
+- **Accueil** – découverte de l'univers et accès à l'atelier.
+- **Personnaliser** – exploration du sapin en 3D, choix de la couleur des boules et activation de l'éclairage.
+- **Mes vœux** – consultation et gestion des souhaits accrochés.
+- **Partager** – export de l'aperçu en PNG et partage via les fonctionnalités disponibles dans le navigateur.
 
 ## Fonctionnalités
 
-- **Sapin de Noël en 3D :** scène interactive développée avec Three.js.
-- **Expérience immersive :** environnement nocturne, décorations, guirlandes lumineuses et ambiance hivernale.
-- **Ajout de vœux :** possibilité d'accrocher jusqu'à 16 souhaits.
-- **Personnalisation :** choix parmi plusieurs couleurs de boules de Noël.
-- **Interaction 3D :** rotation du sapin à la souris ou au toucher.
-- **Découverte des vœux :** sélection d'une boule pour afficher le souhait correspondant.
-- **Gestion des vœux :** possibilité de décrocher un souhait.
-- **Sauvegarde locale :** conservation des vœux dans le navigateur avec `localStorage`.
-- **Ambiance musicale :** musique de Noël activable et désactivable à tout moment.
-- **Exportation :** possibilité d'enregistrer une image du sapin au format PNG.
-- **Partage :** fonctionnalité de partage adaptée aux capacités du navigateur.
-- **Accessibilité :** prise en compte des préférences de réduction des animations et solution de repli lorsque WebGL n'est pas disponible.
+- Sapin de Noël en 3D avec Three.js et scène SVG de repli si WebGL n'est pas disponible.
+- Rotation du sapin à la souris ou au toucher.
+- Jusqu'à 16 vœux, avec six couleurs de décorations.
+- Sélection d'une boule pour lire le souhait correspondant.
+- Ajout et retrait des vœux.
+- Sauvegarde locale des vœux dans le navigateur avec `localStorage`.
+- Ambiance musicale activable ou désactivable.
+- Export de l'aperçu en PNG et partage lorsque le navigateur le permet.
+- Interface responsive et prise en compte de la préférence de réduction des animations.
 
-## Technologies utilisées
+> **À propos des données :** les vœux sont actuellement conservés dans le navigateur de chaque visiteur. Ils ne sont pas synchronisés entre plusieurs appareils ou utilisateurs. Le partage transmet l'image et/ou l'adresse de la page, pas une base de vœux collaborative.
 
-| Technologie | Utilisation |
-|---|---|
-| React 18 | Construction de l'interface utilisateur |
-| Three.js | Création et rendu de la scène 3D |
-| JavaScript (ES6+) | Logique et interactions |
-| CSS3 | Mise en page, animations et responsive design |
-| Vite | Environnement de développement et compilation |
+## Technologies
 
-## Installation et utilisation
+- React 18
+- Three.js
+- JavaScript (ES modules)
+- Vite
+- HTML5 et CSS3
+- WebGL
+
+## Installation
 
 ### Prérequis
 
-- Node.js 20 ou une version LTS récente.
-- npm.
+- Node.js 20 ou une version LTS récente
+- npm
 
-### 1. Cloner le dépôt
-
-```bash
-git clone https://github.com/JusteAgbo05/sapin-des-voeux.git
-```
-
-### 2. Accéder au projet
+### Démarrer en local
 
 ```bash
+git clone https://github.com/VOTRE-UTILISATEUR/VOTRE-DEPOT.git
 cd sapin-des-voeux
-```
-
-### 3. Installer les dépendances
-
-```bash
 npm install
-```
-
-### 4. Lancer le serveur de développement
-
-```bash
 npm run dev
 ```
 
-Le projet sera accessible à l'adresse indiquée dans le terminal, généralement :
+Vite affiche l'adresse locale dans le terminal (généralement `http://localhost:5173`).
 
-`http://localhost:5173`
-
-## Compilation et déploiement
-
-Pour générer la version de production :
+### Construire et prévisualiser la version de production
 
 ```bash
 npm run build
-```
-
-Pour prévisualiser cette version localement :
-
-```bash
 npm run preview
 ```
 
-Les fichiers prêts à être déployés seront générés dans le dossier `dist/`.
+Les fichiers prêts à être déployés sont générés dans `dist/`.
 
-Le projet peut être déployé sur des plateformes d'hébergement compatibles avec Vite, notamment Vercel et Netlify.
+## Musique
 
-## Structure du projet
+Le fichier audio est placé dans `public/audio/ambiance-noel.mp3` et servi à l'adresse `/audio/ambiance-noel.mp3`. Vérifiez que la licence du morceau autorise sa diffusion sur le site déployé et conservez toute attribution exigée par sa source.
 
-```text
-sapin-des-voeux/
-│
-├── public/
-│   └── audio/
-│       └── ambiance-noel.mp3
-│
-├── docs/
-│   └── preview.svg
-│
-├── src/
-│   ├── App.jsx
-│   ├── Tree.jsx
-│   ├── main.jsx
-│   ├── music.js
-│   ├── saveImage.js
-│   └── style.css
-│
-├── .gitignore
-├── index.html
-├── package.json
-├── package-lock.json
-├── vite.config.js
-└── README.md
-```
+Si le fichier audio est remplacé, gardez le même nom ou adaptez le chemin dans `src/music.js`.
 
-## Gestion des données
+## Déploiement
 
-Les souhaits sont actuellement enregistrés localement dans le navigateur à l'aide de `localStorage`.
+Le projet peut être déployé sur Vercel ou sur toute plateforme compatible avec les sites statiques Vite.
 
-Cela signifie que les souhaits d'un visiteur sont conservés sur son propre appareil, mais ne sont pas automatiquement synchronisés avec ceux des autres visiteurs.
+- **Commande de build :** `npm run build`
+- **Dossier de sortie :** `dist`
 
-## Ambiance musicale
+## Crédits
 
-La musique est stockée dans :
-
-`public/audio/ambiance-noel.mp3`
-
-Elle est accessible depuis l'application à l'adresse :
-
-`/audio/ambiance-noel.mp3`
-
-L'utilisateur conserve le contrôle de la lecture et peut activer ou désactiver la musique à tout moment.
-
-## Projet réalisé pour
-
-**Christmas Dev Challenge 2026 - Bénin**
+Projet créé pour le **Christmas Dev Challenge 2026 – Bénin**.
 
 *Un vœu. Une lumière. Une magie à partager.*
