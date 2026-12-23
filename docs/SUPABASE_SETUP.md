@@ -1,4 +1,4 @@
-# Configuration de Supabase - Le sapin des vœux
+# Configuration de Supabase — Le sapin des vœux
 
 Cette première intégration permet de créer un sapin personnel, de lui attribuer une URL partageable et d'enregistrer les vœux dans PostgreSQL. Les visiteurs peuvent ajouter leurs vœux sans créer de compte avec une adresse e-mail : l'application utilise une session Supabase anonyme.
 
@@ -110,7 +110,7 @@ La galerie lit les sapins dont `is_public = true` et affiche les 36 plus récent
 L'interface propose une recherche par nom et un tri par date ou nombre de vœux. Les cartes utilisent des miniatures CSS légères plutôt que d'instancier plusieurs scènes Three.js, afin de limiter la charge et de mieux préserver les performances sur mobile.
 
 
-## Migration - réactions et notifications
+## Migration — réactions et notifications
 
 Après avoir installé le schéma initial (`supabase/schema.sql`), exécutez une seule fois le fichier `supabase/migrations/20261223_reactions_notifications.sql` dans **Supabase → SQL Editor**.
 

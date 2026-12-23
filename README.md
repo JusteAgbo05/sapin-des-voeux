@@ -122,3 +122,9 @@ La clé Publishable est destinée au frontend ; ne jamais exposer une clé Secre
 Les réactions et le centre de notifications nécessitent une migration SQL complémentaire. Après le schéma initial, ouvrez `supabase/migrations/20261223_reactions_notifications.sql`, copiez son contenu dans Supabase **SQL Editor**, puis exécutez-le. Cette migration crée `wish_reactions` et `notifications`, leurs politiques RLS, les déclencheurs de notification et les publications Realtime correspondantes.
 
 Les notifications sont privées : seul leur destinataire peut les consulter et les marquer comme lues. Les réactions sont limitées à une par utilisateur et par vœu ; une personne peut changer sa réaction ou la retirer.
+
+## Partage et identité visuelle du navigateur
+
+La carte de prévisualisation utilisée lors du partage (WhatsApp et autres réseaux) est servie publiquement depuis `public/images/og-sapin-des-voeux.jpg` au format 1200 × 630. Les métadonnées Open Graph et Twitter correspondantes sont définies directement dans `index.html`.
+
+Le favicon et les icônes de l'application sont disponibles dans `public/` : `favicon.svg`, `favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png` et les icônes Android référencées dans `site.webmanifest`.

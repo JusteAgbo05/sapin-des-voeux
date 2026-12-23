@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Le sapin des vœux">
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14" fill="#08162b" stroke="#f5c86a" stroke-opacity=".45"/>
+  <path d="M32 8 22 21h6L18 33h8L13 47h15v9h8v-9h15L38 33h8L36 21h6L32 8Z" fill="none" stroke="#f5c86a" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 56v3" stroke="#f5c86a" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="32" cy="5.5" r="2" fill="#fff0bd"/>
+</svg>
