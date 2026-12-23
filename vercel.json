@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/sapin/:slug", "destination": "/" }
+  ]
+}

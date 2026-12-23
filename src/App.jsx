@@ -1,11 +1,42 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Tree, { SLOTS, COLORS } from './Tree.jsx'
 import * as music from './music.js'
 import { createWishImage, saveImage } from './saveImage.js'
+import ChristmasIntro from './components/ChristmasIntro/ChristmasIntro.jsx'
+import AccountProtection from './components/AccountProtection/AccountProtection.jsx'
+import { isSupabaseConfigured, supabase } from './lib/supabaseClient.js'
+import {
+  addTreeWish,
+  createTree,
+  deleteOwnedTree,
+  deleteTreeWish,
+  getCurrentUser,
+  getTreeBySlug,
+  listOwnedTrees,
+  listPublicTrees,
+  listTreeWishes,
+  listWishReactions,
+  toggleWishReaction,
+  listUserNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
+  removeRealtimeChannel,
+  subscribeToTreeWishes,
+  subscribeToTreeReactions,
+  subscribeToUserNotifications,
+  updateOwnedTree,
+} from './services/treeService.js'
 
 const STORAGE_KEY = 'voeux'
 const MAX_WISH_LENGTH = 120
+const INTRO_SESSION_KEY = 'sapin-des-voeux-intro-seen'
+const CURRENT_TREE_KEY = 'sapin-des-voeux-current-tree'
 const COLOR_NAMES = ['Rouge rubis', 'Bleu glacier', 'Or champagne', 'Vert sapin', 'Violet', 'Argent']
+const REACTION_OPTIONS = [
+  { type: 'heart', symbol: '♥', label: 'Cœur' },
+  { type: 'star', symbol: '✦', label: 'Étoile' },
+  { type: 'snowflake', symbol: '❄', label: 'Flocon' },
+]
 
 function loadWishes() {
   try {
@@ -56,6 +87,8 @@ function BrandMark() {
 function Icon({ name }) {
   const paths = {
     home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></>,
+    search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></>,
+    refresh: <><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.7 9A7 7 0 0 1 18.2 6L20 8M4 16l1.8 2A7 7 0 0 0 18.3 15"/></>,
     palette: <><path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.3-3.1 1.7 1.7 0 0 1 1.2-2.9H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="11" cy="6.7" r="1"/><circle cx="16" cy="8" r="1"/></>,
     gift: <><rect x="3" y="9" width="18" height="12" rx="2"/><path d="M2 9h20V6H2zM12 6v15M12 6c-5 0-5-5-2-5 2.5 0 2 5 2 5Zm0 0c5 0 5-5 2-5-2.5 0-2 5-2 5Z"/></>,
     share: <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></>,
@@ -66,15 +99,28 @@ function Icon({ name }) {
     check: <path d="m5 12 4 4L19 6"/>,
     sparkle: <><path d="m12 2 1.8 7.2L21 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8Z"/><path d="m19 2 .8 2.2L22 5l-2.2.8L19 8l-.8-2.2L16 5l2.2-.8Z"/></>,
     trash: <><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></>,
+    user: <><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></>,
+    lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></>,
+    edit: <><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></>,
+    external: <><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
+    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></>,
+    heart: <path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.1a4.8 4.8 0 0 1 8.8 2.7Z"/>,
   }
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name] || paths.star}</svg>
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState('home')
+  const [activeView, setActiveView] = useState(() => new URLSearchParams(window.location.search).get('account-confirmed') === '1' ? 'share' : 'home')
+  const [introVisible, setIntroVisible] = useState(() => {
+    try { return sessionStorage.getItem(INTRO_SESSION_KEY) !== 'true' } catch { return true }
+  })
+  const [platformEntering, setPlatformEntering] = useState(false)
   const [sound, setSound] = useState(false)
   const [lit, setLit] = useState(true)
   const [wishes, setWishes] = useState(loadWishes)
+  const [currentTree, setCurrentTree] = useState(null)
+  const [backendUser, setBackendUser] = useState(null)
+  const [backendState, setBackendState] = useState(isSupabaseConfigured ? 'loading' : 'local')
   const [text, setText] = useState('')
   const [selectedColor, setSelectedColor] = useState(2)
   const [picked, setPicked] = useState(null)
@@ -83,8 +129,31 @@ export default function App() {
   const [sharing, setSharing] = useState(false)
   const [actionStatus, setActionStatus] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [ownedTrees, setOwnedTrees] = useState([])
+  const [publicTrees, setPublicTrees] = useState([])
+  const [galleryLoading, setGalleryLoading] = useState(false)
+  const [galleryError, setGalleryError] = useState('')
+  const [gallerySearch, setGallerySearch] = useState('')
+  const [gallerySort, setGallerySort] = useState('recent')
+  const [dashboardLoading, setDashboardLoading] = useState(false)
+  const [dashboardError, setDashboardError] = useState('')
+  const [dashboardBusy, setDashboardBusy] = useState(false)
+  const [editingTreeId, setEditingTreeId] = useState(null)
+  const [editingTreeName, setEditingTreeName] = useState('')
+  const [wishReactionSummaries, setWishReactionSummaries] = useState({})
+  const [reactionPending, setReactionPending] = useState({})
+  const [notifications, setNotifications] = useState([])
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [notificationsBusy, setNotificationsBusy] = useState(false)
   const canvas = useRef(null)
   const full = wishes.length >= SLOTS.length
+
+  const enterPlatform = useCallback(() => {
+    try { sessionStorage.setItem(INTRO_SESSION_KEY, 'true') } catch { /* Le parcours reste accessible si le stockage est indisponible. */ }
+    setPlatformEntering(true)
+    setIntroVisible(false)
+  }, [])
 
   useEffect(() => {
     try {
@@ -93,6 +162,204 @@ export default function App() {
       setActionStatus('Le navigateur ne permet pas de sauvegarder les vœux sur cet appareil.')
     }
   }, [wishes])
+
+  // Lorsque Supabase est configuré, un lien /sapin/:slug charge le sapin partagé.
+  // Sans identifiant dans l'URL, on restaure le dernier sapin créé sur cet appareil.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return undefined
+    let cancelled = false
+
+    const initializeBackend = async () => {
+      try {
+        setWishes([])
+        const pathMatch = window.location.pathname.match(/^\/sapin\/([a-z0-9-]+)\/?$/i)
+        const pathSlug = pathMatch?.[1] || null
+        const savedSlug = (() => {
+          try { return localStorage.getItem(CURRENT_TREE_KEY) } catch { return null }
+        })()
+        const slug = pathSlug || savedSlug
+        const user = await getCurrentUser()
+        if (cancelled) return
+        setBackendUser(user)
+
+        if (!slug) {
+          setWishes([])
+          setBackendState('ready')
+          return
+        }
+
+        const tree = await getTreeBySlug(slug)
+        if (cancelled) return
+        if (!tree) {
+          setWishes([])
+          setBackendState('error')
+          setActionStatus('Ce lien de sapin est introuvable ou n’est plus public.')
+          return
+        }
+
+        setCurrentTree(tree)
+        if (!pathSlug) {
+          const restoredUrl = new URL(window.location.href)
+          restoredUrl.pathname = `/sapin/${tree.slug}`
+          window.history.replaceState({}, '', `${restoredUrl.pathname}${restoredUrl.search}${restoredUrl.hash}`)
+        }
+        const remoteWishes = await listTreeWishes(tree.id)
+        if (cancelled) return
+        setWishes(remoteWishes)
+        setBackendState('online')
+      } catch (error) {
+        if (cancelled) return
+        setBackendState('error')
+        setActionStatus(`Connexion à Supabase impossible : ${error.message}`)
+      }
+    }
+
+    void initializeBackend()
+    return () => { cancelled = true }
+  }, [])
+
+  // Synchronise l'état React lorsque Supabase confirme une adresse ou actualise une session.
+  useEffect(() => {
+    if (!supabase) return undefined
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setBackendUser(session?.user ?? null)
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
+  // Charge l'espace personnel uniquement lorsqu'il est ouvert. RLS garantit que
+  // la requête ne renvoie que les sapins possédés par la session courante.
+  useEffect(() => {
+    if (activeView !== 'account') return undefined
+    if (!isSupabaseConfigured) {
+      setOwnedTrees([])
+      setDashboardLoading(false)
+      return undefined
+    }
+
+    let active = true
+    setDashboardLoading(true)
+    setDashboardError('')
+    listOwnedTrees()
+      .then(({ user, trees }) => {
+        if (!active) return
+        setBackendUser(user)
+        setOwnedTrees(trees)
+      })
+      .catch(error => {
+        if (active) setDashboardError(error.message || 'Impossible de charger vos sapins.')
+      })
+      .finally(() => {
+        if (active) setDashboardLoading(false)
+      })
+
+    return () => { active = false }
+  }, [activeView, backendUser?.id])
+
+  // Galerie communautaire : Supabase ne renvoie que les sapins publics (RLS).
+  useEffect(() => {
+    if (activeView !== 'gallery') return undefined
+    if (!isSupabaseConfigured) {
+      setPublicTrees([])
+      setGalleryLoading(false)
+      setGalleryError('La galerie communautaire nécessite la connexion à Supabase.')
+      return undefined
+    }
+
+    let active = true
+    setGalleryLoading(true)
+    setGalleryError('')
+    listPublicTrees({ limit: 36 })
+      .then(trees => { if (active) setPublicTrees(trees) })
+      .catch(error => { if (active) setGalleryError(error.message || 'Impossible de charger la galerie.') })
+      .finally(() => { if (active) setGalleryLoading(false) })
+
+    return () => { active = false }
+  }, [activeView])
+
+  // Les nouveaux vœux sont synchronisés entre les visiteurs du même sapin.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !currentTree?.id) return undefined
+    let active = true
+    const channel = subscribeToTreeWishes(currentTree.id, async () => {
+      try {
+        const latestWishes = await listTreeWishes(currentTree.id)
+        if (active) setWishes(latestWishes)
+      } catch (error) {
+        if (active) setActionStatus(`Actualisation des vœux impossible : ${error.message}`)
+      }
+    })
+
+    return () => {
+      active = false
+      void removeRealtimeChannel(channel)
+    }
+  }, [currentTree?.id])
+
+  // Charge les réactions associées aux vœux visibles sur le sapin courant.
+  const currentWishIdsKey = wishes.map(wish => wish.id).filter(Boolean).join('|')
+  useEffect(() => {
+    if (!isSupabaseConfigured || !currentTree?.id || !currentWishIdsKey) {
+      setWishReactionSummaries({})
+      return undefined
+    }
+
+    let active = true
+    listWishReactions(currentTree.id, currentWishIdsKey.split('|'))
+      .then(summary => { if (active) setWishReactionSummaries(summary) })
+      .catch(error => { if (active) setActionStatus(`Chargement des réactions impossible : ${error.message}`) })
+
+    return () => { active = false }
+  }, [currentTree?.id, currentWishIdsKey, backendUser?.id])
+
+  // Les réactions sont actualisées en temps réel sur le sapin affiché.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !currentTree?.id || !currentWishIdsKey) return undefined
+    let active = true
+    const channel = subscribeToTreeReactions(currentTree.id, async () => {
+      try {
+        const summary = await listWishReactions(currentTree.id, currentWishIdsKey.split('|'))
+        if (active) setWishReactionSummaries(summary)
+      } catch (error) {
+        if (active) setActionStatus(`Actualisation des réactions impossible : ${error.message}`)
+      }
+    })
+
+    return () => {
+      active = false
+      void removeRealtimeChannel(channel)
+    }
+  }, [currentTree?.id, currentWishIdsKey, backendUser?.id])
+
+  // Notifications privées du compte : un nouvel événement est également reçu en temps réel.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !backendUser?.id) {
+      setNotifications([])
+      setNotificationsLoading(false)
+      return undefined
+    }
+
+    let active = true
+    const loadNotifications = async () => {
+      try {
+        const rows = await listUserNotifications({ limit: 20 })
+        if (active) setNotifications(rows)
+      } catch (error) {
+        if (active) setActionStatus(`Chargement des notifications impossible : ${error.message}`)
+      } finally {
+        if (active) setNotificationsLoading(false)
+      }
+    }
+
+    setNotificationsLoading(true)
+    void loadNotifications()
+    const channel = subscribeToUserNotifications(backendUser.id, () => { void loadNotifications() })
+
+    return () => {
+      active = false
+      void removeRealtimeChannel(channel)
+    }
+  }, [backendUser?.id])
 
   useEffect(() => () => music.stop(), [])
 
@@ -105,6 +372,261 @@ export default function App() {
     setMobileMenuOpen(false)
     setActionStatus('')
     if (view === 'studio') setLit(true)
+  }
+
+  const ensureCurrentTree = async () => {
+    if (!isSupabaseConfigured) return null
+    if (currentTree) return currentTree
+    if (/^\/sapin\//i.test(window.location.pathname)) {
+      throw new Error('Le sapin demandé n’a pas pu être chargé. Vérifiez le lien avant de réessayer.')
+    }
+
+    const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { lit: true } })
+    setCurrentTree(tree)
+    setBackendUser(user)
+    setWishes([])
+    setBackendState('online')
+    try { localStorage.setItem(CURRENT_TREE_KEY, tree.slug) } catch { /* Le lien reste disponible dans l’URL. */ }
+    window.history.pushState({}, '', `/sapin/${tree.slug}`)
+    return tree
+  }
+
+  const openStudio = async () => {
+    try {
+      if (isSupabaseConfigured) await ensureCurrentTree()
+      navigate('studio')
+    } catch (error) {
+      setBackendState('error')
+      setActionStatus(error.message)
+    }
+  }
+
+  const openShare = async () => {
+    try {
+      if (isSupabaseConfigured) await ensureCurrentTree()
+      navigate('share')
+    } catch (error) {
+      setBackendState('error')
+      setActionStatus(error.message)
+    }
+  }
+
+  const refreshOwnedTrees = async () => {
+    if (!isSupabaseConfigured) return
+    const result = await listOwnedTrees()
+    setBackendUser(result.user)
+    setOwnedTrees(result.trees)
+  }
+
+  const createTreeFromDashboard = async () => {
+    setDashboardBusy(true)
+    setDashboardError('')
+    try {
+      const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { lit: true } })
+      setCurrentTree(tree)
+      setBackendUser(user)
+      setWishes([])
+      setPicked(null)
+      setBackendState('online')
+      try { localStorage.setItem(CURRENT_TREE_KEY, tree.slug) } catch { /* Le lien reste disponible dans l'URL. */ }
+      window.history.pushState({}, '', `/sapin/${tree.slug}`)
+      await refreshOwnedTrees()
+      navigate('studio')
+      setActionStatus('Votre nouveau sapin est prêt à être personnalisé.')
+    } catch (error) {
+      setDashboardError(error.message || 'Impossible de créer un nouveau sapin.')
+    } finally {
+      setDashboardBusy(false)
+    }
+  }
+
+  const openOwnedTree = async tree => {
+    setDashboardBusy(true)
+    setDashboardError('')
+    try {
+      const user = await getCurrentUser()
+      if (!user || user.id !== tree.owner_id) throw new Error('Cette création n’est pas associée à votre session.')
+      const latestTree = await getTreeBySlug(tree.slug)
+      if (!latestTree) throw new Error('Ce sapin est introuvable ou n’est plus accessible.')
+      const latestWishes = await listTreeWishes(latestTree.id)
+      setBackendUser(user)
+      setCurrentTree(latestTree)
+      setWishes(latestWishes)
+      setPicked(null)
+      setBackendState('online')
+      try { localStorage.setItem(CURRENT_TREE_KEY, latestTree.slug) } catch { /* Le lien reste disponible dans l'URL. */ }
+      window.history.pushState({}, '', `/sapin/${latestTree.slug}`)
+      navigate('home')
+      setActionStatus('Votre sapin a été chargé.')
+    } catch (error) {
+      setDashboardError(error.message || 'Impossible d’ouvrir ce sapin.')
+    } finally {
+      setDashboardBusy(false)
+    }
+  }
+
+  const refreshGallery = async () => {
+    if (!isSupabaseConfigured || galleryLoading) return
+    setGalleryLoading(true)
+    setGalleryError('')
+    try {
+      const trees = await listPublicTrees({ limit: 36 })
+      setPublicTrees(trees)
+    } catch (error) {
+      setGalleryError(error.message || 'Impossible d’actualiser la galerie.')
+    } finally {
+      setGalleryLoading(false)
+    }
+  }
+
+  const openPublicTree = async tree => {
+    setGalleryError('')
+    try {
+      const latestTree = await getTreeBySlug(tree.slug)
+      if (!latestTree || latestTree.is_public !== true) {
+        throw new Error('Ce sapin n’est plus disponible dans la galerie publique.')
+      }
+      const latestWishes = await listTreeWishes(latestTree.id)
+      const user = await getCurrentUser()
+      setBackendUser(user)
+      setCurrentTree(latestTree)
+      setWishes(latestWishes)
+      setPicked(null)
+      setBackendState('online')
+      try { localStorage.setItem(CURRENT_TREE_KEY, latestTree.slug) } catch { /* Le lien reste accessible dans l'URL. */ }
+      window.history.pushState({}, '', `/sapin/${latestTree.slug}`)
+      navigate('home')
+      setActionStatus(`Vous découvrez « ${latestTree.name} ».`)
+    } catch (error) {
+      setGalleryError(error.message || 'Impossible d’ouvrir ce sapin.')
+    }
+  }
+
+  const saveTreeName = async tree => {
+    setDashboardBusy(true)
+    setDashboardError('')
+    try {
+      const updated = await updateOwnedTree(tree.id, { name: editingTreeName })
+      setOwnedTrees(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item))
+      if (currentTree?.id === updated.id) setCurrentTree(current => ({ ...current, ...updated }))
+      setEditingTreeId(null)
+      setEditingTreeName('')
+    } catch (error) {
+      setDashboardError(error.message || 'Impossible de renommer ce sapin.')
+    } finally {
+      setDashboardBusy(false)
+    }
+  }
+
+  const toggleTreeSetting = async (tree, field) => {
+    setDashboardBusy(true)
+    setDashboardError('')
+    try {
+      const updated = await updateOwnedTree(tree.id, { [field]: !tree[field] })
+      setOwnedTrees(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item))
+      if (currentTree?.id === updated.id) setCurrentTree(current => ({ ...current, ...updated }))
+    } catch (error) {
+      setDashboardError(error.message || 'Impossible de modifier les paramètres de ce sapin.')
+    } finally {
+      setDashboardBusy(false)
+    }
+  }
+
+  const removeOwnedTree = async tree => {
+    const accepted = window.confirm(`Supprimer « ${tree.name} » et tous les vœux qui y sont accrochés ? Cette action est définitive.`)
+    if (!accepted) return
+    setDashboardBusy(true)
+    setDashboardError('')
+    try {
+      await deleteOwnedTree(tree.id)
+      setOwnedTrees(current => current.filter(item => item.id !== tree.id))
+      if (currentTree?.id === tree.id) {
+        setCurrentTree(null)
+        setWishes([])
+        setPicked(null)
+        try { localStorage.removeItem(CURRENT_TREE_KEY) } catch { /* Stockage facultatif. */ }
+        window.history.replaceState({}, '', '/')
+        setBackendState('ready')
+      }
+      setActionStatus('Le sapin et ses vœux ont été supprimés.')
+    } catch (error) {
+      setDashboardError(error.message || 'Impossible de supprimer ce sapin.')
+    } finally {
+      setDashboardBusy(false)
+    }
+  }
+
+  const copyTreeLink = async tree => {
+    const url = `${window.location.origin}/sapin/${tree.slug}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setActionStatus('Le lien du sapin a été copié.')
+    } catch {
+      setActionStatus(url)
+    }
+  }
+
+  const canRemoveWish = wish => (
+    !isSupabaseConfigured
+    || Boolean(backendUser && (backendUser.id === currentTree?.owner_id || backendUser.id === wish.authorId))
+  )
+
+  const handleWishReaction = async (wish, reactionType) => {
+    if (!isSupabaseConfigured || !currentTree?.id) {
+      setActionStatus('Les réactions sont disponibles lorsque le sapin est connecté à Supabase.')
+      return
+    }
+    setReactionPending(current => ({ ...current, [wish.id]: true }))
+    try {
+      const result = await toggleWishReaction(currentTree.id, wish.id, reactionType)
+      setBackendUser(result.user)
+      const summary = await listWishReactions(currentTree.id, wishes.map(item => item.id))
+      setWishReactionSummaries(summary)
+      setAnnouncement(result.active ? `Réaction ${reactionType} ajoutée.` : 'Votre réaction a été retirée.')
+    } catch (error) {
+      setActionStatus(error.message || 'Impossible d’enregistrer votre réaction.')
+    } finally {
+      setReactionPending(current => ({ ...current, [wish.id]: false }))
+    }
+  }
+
+  const handleOpenNotification = async notification => {
+    setNotificationsOpen(false)
+    try {
+      if (!notification.is_read) {
+        await markNotificationRead(notification.id)
+        setNotifications(current => current.map(item => item.id === notification.id ? { ...item, is_read: true } : item))
+      }
+      if (!notification.tree_slug) return
+      const tree = await getTreeBySlug(notification.tree_slug)
+      if (!tree) throw new Error('Ce sapin n’est plus accessible.')
+      const latestWishes = await listTreeWishes(tree.id)
+      const user = await getCurrentUser()
+      setBackendUser(user)
+      setCurrentTree(tree)
+      setWishes(latestWishes)
+      setPicked(notification.wish_id ? latestWishes.find(item => item.id === notification.wish_id) || null : null)
+      setBackendState('online')
+      try { localStorage.setItem(CURRENT_TREE_KEY, tree.slug) } catch { /* L’URL reste le lien de référence. */ }
+      window.history.pushState({}, '', `/sapin/${tree.slug}`)
+      navigate('wishes')
+    } catch (error) {
+      setActionStatus(error.message || 'Impossible d’ouvrir cette notification.')
+    }
+  }
+
+  const handleMarkAllNotificationsRead = async () => {
+    const hasUnread = notifications.some(notification => !notification.is_read)
+    if (!hasUnread || notificationsBusy) return
+    setNotificationsBusy(true)
+    try {
+      await markAllNotificationsRead()
+      setNotifications(current => current.map(notification => ({ ...notification, is_read: true })))
+    } catch (error) {
+      setActionStatus(error.message || 'Impossible de marquer les notifications comme lues.')
+    } finally {
+      setNotificationsBusy(false)
+    }
   }
 
   const toggleSound = async () => {
@@ -123,10 +645,27 @@ export default function App() {
     }
   }
 
-  const addWish = event => {
+  const addWish = async event => {
     event.preventDefault()
     const cleanText = text.trim().slice(0, MAX_WISH_LENGTH)
     if (!cleanText || full) return
+
+    if (isSupabaseConfigured) {
+      try {
+        const tree = await ensureCurrentTree()
+        const { wish, user } = await addTreeWish(tree.id, { text: cleanText, color: selectedColor })
+        setBackendUser(user)
+        setWishes(current => current.some(item => item.id === wish.id) ? current : [...current, wish])
+        setPicked(wish)
+        setText('')
+        setActionStatus('')
+        setAnnouncement(`Votre vœu a été accroché : ${wish.text}`)
+      } catch (error) {
+        setActionStatus(error.message || 'Impossible d’accrocher ce vœu.')
+      }
+      return
+    }
+
     const occupied = new Set(wishes.map(wish => wish.slot).filter(Number.isInteger))
     const slot = SLOTS.findIndex((_, index) => !occupied.has(index))
     if (slot < 0) return
@@ -138,9 +677,23 @@ export default function App() {
     setAnnouncement(`Votre vœu a été accroché : ${wish.text}`)
   }
 
-  const removeWish = wishToRemove => {
+  const removeWish = async wishToRemove => {
     const target = wishToRemove || picked
     if (!target) return
+    if (!canRemoveWish(target)) {
+      setActionStatus('Seul l’auteur de ce vœu ou le propriétaire du sapin peut le retirer.')
+      return
+    }
+
+    if (isSupabaseConfigured && currentTree) {
+      try {
+        await deleteTreeWish(target.id)
+      } catch (error) {
+        setActionStatus(error.message || 'Impossible de retirer ce vœu.')
+        return
+      }
+    }
+
     setAnnouncement(`Vœu décroché : ${target.text}`)
     setWishes(current => current.filter(wish => wish.id !== target.id))
     setPicked(null)
@@ -169,7 +722,7 @@ export default function App() {
     setSharing(true)
     setActionStatus('Préparation du partage…')
     const shareText = `J’ai accroché ${wishes.length} vœu${wishes.length === 1 ? '' : 'x'} au Sapin des vœux. Et toi, quel est ton souhait ?`
-    const shareUrl = window.location.href
+    const shareUrl = currentTree ? `${window.location.origin}/sapin/${currentTree.slug}` : window.location.href
     try {
       const artwork = await createWishImage(canvas.current, wishes.length)
       if (artwork && typeof File !== 'undefined' && navigator.share) {
@@ -204,7 +757,9 @@ export default function App() {
     ['home', 'Accueil', 'home'],
     ['studio', 'Personnaliser', 'palette'],
     ['wishes', 'Mes vœux', 'gift'],
+    ['gallery', 'Galerie', 'star'],
     ['share', 'Partager', 'share'],
+    ['account', 'Mon espace', 'user'],
   ]
 
   const renderTree = className => (
@@ -222,8 +777,18 @@ export default function App() {
     </div>
   )
 
+  const visiblePublicTrees = publicTrees
+    .filter(tree => tree.name.toLocaleLowerCase('fr').includes(gallerySearch.trim().toLocaleLowerCase('fr')))
+    .sort((first, second) => gallerySort === 'popular'
+      ? (second.wish_count || 0) - (first.wish_count || 0)
+      : new Date(second.created_at).getTime() - new Date(first.created_at).getTime())
+
   return (
-    <main className="app-shell" id="main-content">
+    <>
+      {introVisible ? (
+        <ChristmasIntro sound={sound} onToggleSound={() => void toggleSound()} onEnter={enterPlatform} />
+      ) : (
+        <main className={`app-shell${platformEntering ? ' is-entering' : ''}`} id="main-content">
       <div className="ambient-sky" aria-hidden="true"><span /><span /><span /><span /><span /><span /></div>
       <a className="skip-link" href="#page-content">Aller au contenu principal</a>
 
@@ -233,19 +798,58 @@ export default function App() {
           <span className="brand-name">Le sapin <em>des vœux</em></span>
         </button>
 
-        <button className="mobile-menu-toggle" type="button" aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(value => !value)}>
-          <span className="menu-bars" aria-hidden="true">☰</span><span className="sr-only">Ouvrir le menu</span>
+        <button className="mobile-menu-toggle" type="button" aria-expanded={mobileMenuOpen} aria-controls="primary-navigation" aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'} onClick={() => setMobileMenuOpen(value => !value)}>
+          <span className="menu-bars" aria-hidden="true">{mobileMenuOpen ? '×' : '☰'}</span>
         </button>
 
-        <nav className={`main-nav ${mobileMenuOpen ? 'is-open' : ''}`} aria-label="Navigation principale">
+        <nav id="primary-navigation" className={`main-nav ${mobileMenuOpen ? 'is-open' : ''}`} aria-label="Navigation principale">
           {navItems.map(([view, label, icon]) => (
-            <button key={view} type="button" className={`nav-link ${activeView === view ? 'is-active' : ''}`} onClick={() => navigate(view)} aria-current={activeView === view ? 'page' : undefined}>
+            <button key={view} type="button" className={`nav-link ${activeView === view ? 'is-active' : ''}`} onClick={() => view === 'share' ? void openShare() : navigate(view)} aria-current={activeView === view ? 'page' : undefined}>
               <Icon name={icon} /><span>{label}</span>
             </button>
           ))}
         </nav>
 
         <div className="header-tools">
+          {isSupabaseConfigured && <span className={`backend-indicator backend-indicator--${backendState}`} title={backendState === 'online' ? 'Synchronisation en ligne' : backendState === 'ready' ? 'Backend prêt : créez votre sapin' : backendState === 'loading' ? 'Connexion au backend…' : 'Connexion backend à vérifier'}>{backendState === 'online' ? 'En ligne' : backendState === 'ready' ? 'Prêt' : backendState === 'loading' ? 'Connexion…' : 'Hors ligne'}</span>}
+          {isSupabaseConfigured && (
+            <div className="notification-wrap">
+              <button
+                className={`notification-toggle ${notificationsOpen ? 'is-open' : ''}`}
+                type="button"
+                onClick={() => setNotificationsOpen(value => !value)}
+                aria-label={`Notifications${notifications.some(item => !item.is_read) ? `, ${notifications.filter(item => !item.is_read).length} non lue(s)` : ''}`}
+                aria-expanded={notificationsOpen}
+                aria-controls="notification-panel"
+              >
+                <Icon name="bell" />
+                {notifications.some(item => !item.is_read) && <span className="notification-badge">{Math.min(99, notifications.filter(item => !item.is_read).length)}</span>}
+              </button>
+              {notificationsOpen && (
+                <section className="notification-panel" id="notification-panel" aria-label="Centre de notifications">
+                  <div className="notification-panel-header">
+                    <div><small>Votre activité</small><strong>Notifications</strong></div>
+                    <button type="button" onClick={() => void handleMarkAllNotificationsRead()} disabled={notificationsBusy || !notifications.some(item => !item.is_read)}>Tout lire</button>
+                  </div>
+                  {notificationsLoading ? (
+                    <p className="notification-empty">Chargement de vos notifications…</p>
+                  ) : notifications.length ? (
+                    <div className="notification-list">
+                      {notifications.map(notification => (
+                        <button type="button" key={notification.id} className={`notification-item ${notification.is_read ? '' : 'is-unread'}`} onClick={() => void handleOpenNotification(notification)}>
+                          <span className="notification-item-icon"><Icon name={notification.event_type === 'wish_reacted' ? 'heart' : 'gift'} /></span>
+                          <span className="notification-item-copy"><strong>{notification.event_type === 'wish_reacted' ? 'Une réaction à votre vœu' : 'Un nouveau vœu'}</strong><span>{notification.message}</span><small>{notification.tree_name} · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(notification.created_at))}</small></span>
+                          {!notification.is_read && <i className="notification-unread-dot" aria-label="Non lue" />}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="notification-empty"><span>✧</span><strong>Tout est calme sous les étoiles.</strong><p>Les nouveaux vœux et les réactions apparaîtront ici.</p></div>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
           <button className={`sound-toggle ${sound ? 'is-on' : ''}`} type="button" onClick={() => void toggleSound()} aria-pressed={sound}>
             <Icon name="music" /><span>{sound ? 'Musique : ON' : 'Musique : OFF'}</span><i aria-hidden="true" />
           </button>
@@ -265,7 +869,7 @@ export default function App() {
               <div className="gold-swish" aria-hidden="true"><span /></div>
               <p className="home-description">Accrochez un souhait à notre sapin de Noël et partagez la magie des fêtes avec vos proches.</p>
               <div className="hero-actions">
-                <button className="button-primary" type="button" onClick={() => navigate('studio')}>Créer mon sapin <Icon name="arrow" /></button>
+                <button className="button-primary" type="button" onClick={() => void openStudio()}>Créer mon sapin <Icon name="arrow" /></button>
                 <button className="button-secondary" type="button" onClick={() => navigate('wishes')}><Icon name="gift" /> Découvrir les vœux</button>
               </div>
               <p className="home-signature">Chaque décoration raconte une histoire.<br />Chaque vœu fait grandir la magie.</p>
@@ -339,11 +943,11 @@ export default function App() {
                 <div className="selected-wish-card">
                   <small>Vœu sélectionné</small>
                   <p>{picked ? `« ${picked.text} »` : 'Touchez une décoration sur le sapin pour découvrir son message.'}</p>
-                  {picked && <button type="button" className="remove-wish-button" onClick={() => removeWish()}>Décrocher ce vœu <Icon name="trash" /></button>}
+                  {picked && canRemoveWish(picked) && <button type="button" className="remove-wish-button" onClick={() => void removeWish()}>Décrocher ce vœu <Icon name="trash" /></button>}
                 </div>
                 <div className="panel-footer-actions">
                   <button type="button" onClick={() => void exportImage()} disabled={exporting}><Icon name="camera" /> {exporting ? 'Préparation…' : 'Enregistrer'}</button>
-                  <button type="button" onClick={() => navigate('share')}><Icon name="share" /> Partager</button>
+                  <button type="button" onClick={() => void openShare()}><Icon name="share" /> Partager</button>
                 </div>
                 {full && <p className="limit-note">Votre sapin est complet : les 16 vœux ont trouvé leur place.</p>}
               </aside>
@@ -355,7 +959,7 @@ export default function App() {
           <section className="wishes-page" aria-labelledby="wishes-title">
             <div className="page-heading">
               <div><p className="eyebrow">Un jardin de souhaits</p><h1 id="wishes-title">Les vœux qui font <em>briller le sapin.</em></h1><p>Chaque boule garde un petit morceau d'espoir. Découvrez les souhaits déjà accrochés.</p></div>
-              <button className="button-primary" type="button" onClick={() => navigate('studio')}>Ajouter mon vœu <Icon name="arrow" /></button>
+              <button className="button-primary" type="button" onClick={() => void openStudio()}>Ajouter mon vœu <Icon name="arrow" /></button>
             </div>
             <div className="wishes-layout">
               <div className="wishes-list-panel">
@@ -368,16 +972,194 @@ export default function App() {
                           <span className="wish-card-ball" style={{ '--swatch': COLORS[wish.color % COLORS.length][0], '--swatch-light': COLORS[wish.color % COLORS.length][1] }} />
                           <span className="wish-card-content"><small>Vœu n°{String(index + 1).padStart(2, '0')}</small><strong>« {wish.text} »</strong></span>
                         </button>
-                        <button type="button" className="wish-card-remove" onClick={() => removeWish(wish)} aria-label={`Décrocher le vœu ${wish.text}`}><Icon name="trash" /></button>
+                        {isSupabaseConfigured && (
+                          <div className="wish-reactions" aria-label={`Réactions au vœu ${wish.text}`}>
+                            {REACTION_OPTIONS.map(reaction => {
+                              const summary = wishReactionSummaries[wish.id] || {}
+                              const selected = summary.mine === reaction.type
+                              return (
+                                <button
+                                  key={reaction.type}
+                                  type="button"
+                                  className={`wish-reaction ${selected ? 'is-selected' : ''}`}
+                                  onClick={() => void handleWishReaction(wish, reaction.type)}
+                                  disabled={Boolean(reactionPending[wish.id])}
+                                  aria-pressed={selected}
+                                  aria-label={`${reaction.label} : ${summary[reaction.type] || 0} réaction(s)`}
+                                  title={`${reaction.label} · ${summary[reaction.type] || 0}`}
+                                >
+                                  <span aria-hidden="true">{reaction.symbol}</span><small>{summary[reaction.type] || 0}</small>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                        {canRemoveWish(wish) && <button type="button" className="wish-card-remove" onClick={() => void removeWish(wish)} aria-label={`Décrocher le vœu ${wish.text}`}><Icon name="trash" /></button>}
                       </article>
                     ))}
                   </div>
                 ) : (
-                  <div className="empty-wishes"><span className="empty-star">✧</span><h3>Le sapin attend son premier vœu.</h3><p>Un mot doux, un souhait pour demain ou une pensée pour quelqu'un : chaque message trouvera sa place.</p><button type="button" className="button-primary" onClick={() => navigate('studio')}>Accrocher le premier vœu <Icon name="arrow" /></button></div>
+                  <div className="empty-wishes"><span className="empty-star">✧</span><h3>Le sapin attend son premier vœu.</h3><p>Un mot doux, un souhait pour demain ou une pensée pour quelqu'un : chaque message trouvera sa place.</p><button type="button" className="button-primary" onClick={() => void openStudio()}>Accrocher le premier vœu <Icon name="arrow" /></button></div>
                 )}
               </div>
               <div className="wishes-tree-panel"><div className="panel-heading"><span className="panel-icon"><Icon name="star" /></span><div><small>Votre création</small><h2>Le sapin illuminé</h2></div></div>{renderTree('tree-frame--compact')}<p>Faites glisser le sapin et touchez une boule pour sélectionner son vœu.</p></div>
             </div>
+          </section>
+        )}
+
+        {activeView === 'gallery' && (
+          <section className="gallery-page" aria-labelledby="gallery-title">
+            <div className="page-heading gallery-heading">
+              <div>
+                <p className="eyebrow">La magie se partage</p>
+                <h1 id="gallery-title">La galerie <em>des sapins.</em></h1>
+                <p>Découvrez les créations publiques de la communauté, explorez leurs décorations et laissez vos propres vœux illuminer les sapins.</p>
+              </div>
+              <button type="button" className="button-primary" onClick={() => void openStudio()}><Icon name="star" /> Créer mon sapin</button>
+            </div>
+
+            <div className="gallery-toolbar">
+              <label className="gallery-search">
+                <Icon name="search" />
+                <span className="sr-only">Rechercher un sapin</span>
+                <input type="search" value={gallerySearch} onChange={event => setGallerySearch(event.target.value)} placeholder="Rechercher un sapin…" />
+              </label>
+              <label className="gallery-sort">
+                <span>Trier par</span>
+                <select value={gallerySort} onChange={event => setGallerySort(event.target.value)}>
+                  <option value="recent">Plus récents</option>
+                  <option value="popular">Les plus décorés</option>
+                </select>
+              </label>
+              <span className="gallery-result-count">{visiblePublicTrees.length} sapin{visiblePublicTrees.length > 1 ? 's' : ''}</span>
+              <button type="button" className="gallery-refresh-button" onClick={() => void refreshGallery()} disabled={galleryLoading} aria-label="Actualiser la galerie"><Icon name="refresh" /><span>Actualiser</span></button>
+            </div>
+
+            {galleryError && <div className="gallery-message gallery-message--error" role="alert">{galleryError}</div>}
+            {galleryLoading ? (
+              <div className="gallery-loading"><span className="account-loading-orbit" />Exploration des sapins…</div>
+            ) : visiblePublicTrees.length ? (
+              <div className="gallery-grid">
+                {visiblePublicTrees.map((tree, index) => (
+                  <article className="gallery-card" key={tree.id}>
+                    <div className={`gallery-art gallery-art--${index % 4}`} aria-hidden="true">
+                      <span className="gallery-art-moon" />
+                      <span className="gallery-art-star">✦</span>
+                      <span className="gallery-art-tree"><i /><i /><i /><i /></span>
+                      <span className="gallery-art-trunk" />
+                      <span className="gallery-art-lights">✧　·　✧　·　✧</span>
+                      <span className="gallery-art-gifts">▰ ▰ ▰</span>
+                      <span className="gallery-art-caption">Le sapin des vœux</span>
+                    </div>
+                    <div className="gallery-card-body">
+                      <div className="gallery-card-title-row">
+                        <h2>{tree.name}</h2>
+                        <span className="gallery-public-badge">Public</span>
+                      </div>
+                      <p className="gallery-card-date">Créé le {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(tree.created_at))}</p>
+                      <div className="gallery-card-meta">
+                        <span><Icon name="gift" /> {tree.wish_count || 0} / {tree.max_wishes || SLOTS.length} vœux</span>
+                        <span className={tree.accepts_wishes ? 'gallery-open' : 'gallery-closed'}>{tree.accepts_wishes ? 'Contributions ouvertes' : 'Complet ou fermé'}</span>
+                      </div>
+                      <button type="button" className="gallery-open-button" onClick={() => void openPublicTree(tree)}>Découvrir ce sapin <Icon name="arrow" /></button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="gallery-empty">
+                <span className="gallery-empty-icon"><Icon name="star" /></span>
+                <h2>{gallerySearch ? 'Aucun sapin trouvé.' : 'La galerie attend ses premières lumières.'}</h2>
+                <p>{gallerySearch ? 'Essayez un autre nom ou effacez votre recherche.' : 'Les sapins rendus publics apparaîtront ici. Créez le vôtre et invitez vos proches à y accrocher leurs souhaits.'}</p>
+                {!gallerySearch && <button type="button" className="button-primary" onClick={() => void openStudio()}>Créer le premier sapin <Icon name="arrow" /></button>}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeView === 'account' && (
+          <section className="account-page" aria-labelledby="account-title">
+            <div className="page-heading account-page-heading">
+              <div>
+                <p className="eyebrow">Votre petit coin de magie</p>
+                <h1 id="account-title">Mon <em>espace personnel.</em></h1>
+                <p>Retrouvez vos sapins, gérez vos créations et gardez un œil sur les vœux reçus.</p>
+              </div>
+              {isSupabaseConfigured && <button type="button" className="button-primary" onClick={() => void createTreeFromDashboard()} disabled={dashboardBusy}><Icon name="star" /> {dashboardBusy ? 'Préparation…' : 'Créer un nouveau sapin'}</button>}
+            </div>
+
+            {!isSupabaseConfigured ? (
+              <div className="account-empty-state">
+                <span className="account-empty-icon"><Icon name="user" /></span>
+                <h2>Votre espace vous attend.</h2>
+                <p>Configurez Supabase pour retrouver vos créations et les gérer depuis cet espace.</p>
+              </div>
+            ) : dashboardLoading ? (
+              <div className="account-loading"><span className="account-loading-orbit" />Chargement de vos sapins…</div>
+            ) : (
+              <>
+                <div className="account-summary-grid">
+                  <article className="account-summary-card"><span className="account-summary-icon"><Icon name="star" /></span><div><strong>{ownedTrees.length}</strong><small>Sapins créés</small></div></article>
+                  <article className="account-summary-card"><span className="account-summary-icon"><Icon name="gift" /></span><div><strong>{ownedTrees.reduce((total, tree) => total + (tree.wish_count || 0), 0)}</strong><small>Vœux reçus</small></div></article>
+                  <article className="account-summary-card"><span className="account-summary-icon"><Icon name="share" /></span><div><strong>{ownedTrees.filter(tree => tree.is_public).length}</strong><small>Sapins publics</small></div></article>
+                </div>
+
+                {dashboardError && <p className="account-error" role="alert">{dashboardError}</p>}
+
+                {ownedTrees.length ? (
+                  <div className="account-trees-section">
+                    <div className="account-section-heading"><div><small>Votre collection</small><h2>Vos sapins</h2></div><span>{ownedTrees.length} création{ownedTrees.length > 1 ? 's' : ''}</span></div>
+                    <div className="account-trees-grid">
+                      {ownedTrees.map(tree => (
+                        <article className={`account-tree-card ${currentTree?.id === tree.id ? 'is-current' : ''}`} key={tree.id}>
+                          <div className="account-tree-art"><span className="account-tree-star">✦</span><span className="account-tree-mark" /><span className="account-tree-base" /><span className="account-tree-gifts">▰ ▰ ▰</span><span className="account-tree-lights">✧ · ✧ · ✧</span></div>
+                          <div className="account-tree-body">
+                            <div className="account-tree-title-row">
+                              {editingTreeId === tree.id ? (
+                                <form className="account-rename-form" onSubmit={event => { event.preventDefault(); void saveTreeName(tree) }}>
+                                  <input aria-label="Nouveau nom du sapin" value={editingTreeName} onChange={event => setEditingTreeName(event.target.value)} maxLength={60} autoFocus />
+                                  <button type="submit" disabled={dashboardBusy || !editingTreeName.trim()}>Enregistrer</button>
+                                  <button type="button" onClick={() => setEditingTreeId(null)}>Annuler</button>
+                                </form>
+                              ) : (
+                                <><h3>{tree.name}</h3>{currentTree?.id === tree.id && <span className="account-current-badge">Actif</span>}</>
+                              )}
+                            </div>
+                            <p className="account-tree-date">Créé le {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(tree.created_at))}</p>
+                            <div className="account-tree-metrics"><span><Icon name="gift" /> {tree.wish_count || 0} / {tree.max_wishes || SLOTS.length} vœux</span><span className={tree.is_public ? 'is-public' : 'is-private'}>{tree.is_public ? 'Public' : 'Privé'}</span></div>
+                            <div className="account-tree-controls">
+                              <button type="button" onClick={() => void openOwnedTree(tree)} disabled={dashboardBusy}><Icon name="external" /> Ouvrir</button>
+                              <button type="button" onClick={() => void copyTreeLink(tree)}><Icon name="share" /> Copier le lien</button>
+                              <button type="button" onClick={() => { setEditingTreeId(tree.id); setEditingTreeName(tree.name) }}><Icon name="edit" /> Renommer</button>
+                              <button type="button" onClick={() => void toggleTreeSetting(tree, 'accepts_wishes')} disabled={dashboardBusy}>{tree.accepts_wishes ? 'Fermer les vœux' : 'Accepter les vœux'}</button>
+                              <button type="button" onClick={() => void toggleTreeSetting(tree, 'is_public')} disabled={dashboardBusy}>{tree.is_public ? 'Rendre privé' : 'Rendre public'}</button>
+                              <button type="button" className="is-danger" onClick={() => void removeOwnedTree(tree)} disabled={dashboardBusy}><Icon name="trash" /> Supprimer</button>
+                            </div>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="account-empty-state">
+                    <span className="account-empty-icon"><Icon name="star" /></span>
+                    <h2>Votre premier sapin vous attend.</h2>
+                    <p>Créez votre sapin, accrochez vos premiers vœux et invitez vos proches à le décorer avec vous.</p>
+                    <button type="button" className="button-primary" onClick={() => void createTreeFromDashboard()} disabled={dashboardBusy}>Créer mon premier sapin <Icon name="arrow" /></button>
+                  </div>
+                )}
+
+                {(() => {
+                  const accountTree = (currentTree && currentTree.owner_id === backendUser?.id ? currentTree : null) || ownedTrees[0] || null
+                  return accountTree && backendUser?.id === accountTree.owner_id ? (
+                    <div className="account-protection-wrap">
+                      <div className="account-section-heading"><div><small>Ne perdez pas vos créations</small><h2>Protection du compte</h2></div></div>
+                      <AccountProtection user={backendUser} tree={accountTree} onUserChange={setBackendUser} />
+                    </div>
+                  ) : null
+                })()}
+              </>
+            )}
           </section>
         )}
 
@@ -388,10 +1170,12 @@ export default function App() {
               <h1 id="share-title">Votre sapin mérite<br /><em>d'être partagé.</em></h1>
               <p>Invitez vos proches à découvrir votre création. Envoyez-leur le lien de votre sapin et faites grandir la magie, un souhait à la fois.</p>
               <div className="share-stat-row"><div><strong>{String(wishes.length).padStart(2, '0')}</strong><span>vœux accrochés</span></div><div><strong>{SLOTS.length - wishes.length}</strong><span>places restantes</span></div></div>
+              {currentTree && <div className="share-link-card"><small>Lien de votre sapin</small><code>{`${window.location.origin}/sapin/${currentTree.slug}`}</code><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/sapin/${currentTree.slug}`); setActionStatus('Le lien de votre sapin a été copié.') } catch { setActionStatus('Copie impossible sur ce navigateur.') } }}>Copier le lien</button></div>}
               <div className="share-actions">
                 <button type="button" className="button-primary" onClick={() => void shareTree()} disabled={sharing}><Icon name="share" /> {sharing ? 'Préparation du partage…' : 'Partager mon sapin'}</button>
                 <button type="button" className="button-secondary" onClick={() => void exportImage()} disabled={exporting}><Icon name="camera" /> {exporting ? 'Préparation…' : 'Enregistrer en image'}</button>
               </div>
+              {isSupabaseConfigured && currentTree && <AccountProtection user={backendUser} tree={currentTree} onUserChange={setBackendUser} />}
               <div className="share-note"><Icon name="check" /><span>Le partage utilise les options disponibles sur votre navigateur.</span></div>
               {actionStatus && <p className="action-status" role="status">{actionStatus}</p>}
             </div>
@@ -403,6 +1187,8 @@ export default function App() {
       <footer className="site-footer"><span>Christmas Dev Challenge 2026 · Bénin</span><span className="footer-separator">✦</span><span>Un vœu. Une lumière. Une magie à partager.</span></footer>
       {actionStatus && activeView !== 'share' && <div className="toast-status" role="status">{actionStatus}</div>}
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
-    </main>
+        </main>
+      )}
+    </>
   )
 }
