@@ -636,3 +636,104 @@ export function subscribeToUserNotifications(userId, onChange) {
     )
     .subscribe()
 }
+
+
+const WISH_REPORT_REASONS = new Set(['inappropriate', 'spam', 'harassment', 'personal_information', 'other'])
+const WISH_REPORT_STATUSES = new Set(['reviewed', 'dismissed', 'actioned'])
+
+/** Signale un vœu. Le serveur vérifie le lien vœu/sapin, l'auteur et la limite de fréquence. */
+export async function createWishReport(treeId, wishId, { reason, details = '' } = {}) {
+  requireSupabase()
+  if (!WISH_REPORT_REASONS.has(reason)) throw new Error('Choisissez un motif de signalement valide.')
+
+  const user = await ensureAnonymousSession()
+  const cleanDetails = String(details || '').trim().slice(0, 300)
+  const { data, error } = await supabase
+    .from('wish_reports')
+    .insert({
+      tree_id: treeId,
+      wish_id: wishId,
+      reporter_id: user.id,
+      reason,
+      details: cleanDetails || null,
+    })
+    .select('id, tree_id, wish_id, reporter_id, reason, details, reported_message, status, created_at')
+    .single()
+
+  if (error) {
+    if (error.code === '23505') throw new Error('Vous avez déjà signalé ce vœu.')
+    if (error.message?.includes('SELF_REPORT_NOT_ALLOWED')) throw new Error('Vous ne pouvez pas signaler votre propre vœu.')
+    if (error.message?.includes('REPORT_RATE_LIMIT')) throw new Error('Vous avez effectué trop de signalements récemment. Réessayez un peu plus tard.')
+    if (error.message?.includes('REPORT_TREE_NOT_ACCESSIBLE')) throw new Error('Ce sapin n’est plus accessible au signalement.')
+    if (error.message?.includes('REPORT_WISH_NOT_FOUND')) throw new Error('Ce vœu n’est plus disponible.')
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      throw new Error('La modération n’est pas encore installée. Exécutez la migration 20261224_wish_moderation.sql dans Supabase.')
+    }
+    throw error
+  }
+
+  return { report: data, user }
+}
+
+/** Charge les signalements des sapins appartenant à l'utilisateur courant (RLS côté base). */
+export async function listOwnedTreeReports(treeIds = []) {
+  requireSupabase()
+  const ids = [...new Set((treeIds || []).filter(Boolean))]
+  if (!ids.length) return []
+
+  const { data: reportRows, error } = await supabase
+    .from('wish_reports')
+    .select('id, tree_id, wish_id, reporter_id, reason, details, reported_message, status, moderation_note, created_at, reviewed_at, reviewed_by')
+    .in('tree_id', ids)
+    .order('created_at', { ascending: false })
+    .limit(100)
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      throw new Error('La modération n’est pas encore installée. Exécutez la migration 20261224_wish_moderation.sql dans Supabase.')
+    }
+    throw error
+  }
+  if (!reportRows?.length) return []
+
+  const { data: treeRows, error: treeError } = await supabase
+    .from('trees')
+    .select('id, name, slug')
+    .in('id', ids)
+  if (treeError) throw treeError
+
+  const treeById = new Map((treeRows || []).map(tree => [tree.id, tree]))
+  return reportRows.map(report => ({
+    ...report,
+    treeName: treeById.get(report.tree_id)?.name || 'Sapin',
+    treeSlug: treeById.get(report.tree_id)?.slug || null,
+  }))
+}
+
+/** Le propriétaire peut clôturer ou ignorer un signalement sur l'un de ses sapins. */
+export async function updateWishReportStatus(reportId, status, moderationNote = '') {
+  requireSupabase()
+  if (!WISH_REPORT_STATUSES.has(status)) throw new Error('Statut de modération invalide.')
+  const user = await getCurrentUser()
+  if (!user) throw new Error('Connectez-vous pour modérer ce signalement.')
+
+  const { data, error } = await supabase
+    .from('wish_reports')
+    .update({ status, moderation_note: String(moderationNote || '').trim().slice(0, 300) || null })
+    .eq('id', reportId)
+    .select('id, tree_id, wish_id, status, moderation_note, reviewed_at, reviewed_by')
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) throw new Error('Modération refusée : ce signalement ne concerne pas l’un de vos sapins.')
+  return data
+}
+
+/** Les propriétaires reçoivent les nouveaux signalements en temps réel. */
+export function subscribeToWishReports(onChange) {
+  requireSupabase()
+  return supabase
+    .channel('owned-wish-reports')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wish_reports' }, onChange)
+    .subscribe()
+}

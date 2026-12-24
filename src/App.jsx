@@ -7,10 +7,15 @@ import ChristmasCountdown from './components/ChristmasCountdown/ChristmasCountdo
 import AccountProtection from './components/AccountProtection/AccountProtection.jsx'
 import { VoiceRecorder, WishVoicePlayer } from './components/VoiceMessages/VoiceMessages.jsx'
 import { DEFAULT_TREE_SETTINGS, normalizeTreeSettings, TREE_CUSTOMIZATION_OPTIONS } from './treeCustomization.js'
+import { GIFT_REWARDS, getGiftProgress } from './giftRewards.js'
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient.js'
 import {
   addTreeWish,
   createTree,
+  createWishReport,
+  listOwnedTreeReports,
+  updateWishReportStatus,
+  subscribeToWishReports,
   deleteOwnedTree,
   deleteTreeWish,
   getCurrentUser,
@@ -109,6 +114,7 @@ function Icon({ name }) {
     external: <><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></>,
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></>,
     heart: <path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.1a4.8 4.8 0 0 1 8.8 2.7Z"/>,
+    flag: <><path d="M5 21V4"/><path d="M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0"/></>,
   }
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name] || paths.star}</svg>
 }
@@ -158,6 +164,17 @@ export default function App() {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [notificationsBusy, setNotificationsBusy] = useState(false)
+  const [wishReportTarget, setWishReportTarget] = useState(null)
+  const [wishReportReason, setWishReportReason] = useState('inappropriate')
+  const [wishReportDetails, setWishReportDetails] = useState('')
+  const [wishReportBusy, setWishReportBusy] = useState(false)
+  const [wishReportError, setWishReportError] = useState('')
+  const [moderationReports, setModerationReports] = useState([])
+  const [moderationLoading, setModerationLoading] = useState(false)
+  const [moderationError, setModerationError] = useState('')
+  const [moderationBusyId, setModerationBusyId] = useState(null)
+  const [activeGiftReward, setActiveGiftReward] = useState(null)
+  const [openedGiftIds, setOpenedGiftIds] = useState([])
   const canvas = useRef(null)
   const full = wishes.length >= SLOTS.length
 
@@ -167,6 +184,43 @@ export default function App() {
     return firstSlot - secondSlot
   })
   const activeRevealWish = revealWishes[revealIndex] || null
+  const giftProgress = getGiftProgress(wishes.length)
+  const giftStorageKey = `sapin-des-voeux-opened-gifts:${currentTree?.id || 'local'}`
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(giftStorageKey) || '[]')
+      setOpenedGiftIds(Array.isArray(stored) ? stored.filter(id => GIFT_REWARDS.some(reward => reward.id === id)) : [])
+    } catch {
+      setOpenedGiftIds([])
+    }
+  }, [giftStorageKey])
+
+  const openGiftReward = reward => {
+    if (!reward) return
+    setActiveGiftReward(reward)
+    setOpenedGiftIds(current => {
+      const next = current.includes(reward.id) ? current : [...current, reward.id]
+      try { localStorage.setItem(giftStorageKey, JSON.stringify(next)) } catch { /* La découverte reste disponible pendant la session. */ }
+      return next
+    })
+  }
+
+  const reportLockedGift = ({ requiredWishes, currentWishes }) => {
+    const remaining = Math.max(0, requiredWishes - currentWishes)
+    setActionStatus(remaining === 1
+      ? 'Encore un vœu à accrocher pour déverrouiller ce cadeau.'
+      : `Encore ${remaining} vœux à accrocher pour déverrouiller ce cadeau.`)
+  }
+
+  useEffect(() => {
+    if (!activeGiftReward) return undefined
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setActiveGiftReward(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [activeGiftReward])
 
   const enterPlatform = useCallback(() => {
     try { sessionStorage.setItem(INTRO_SESSION_KEY, 'true') } catch { /* Le parcours reste accessible si le stockage est indisponible. */ }
@@ -276,10 +330,20 @@ export default function App() {
     setDashboardLoading(true)
     setDashboardError('')
     listOwnedTrees()
-      .then(({ user, trees }) => {
+      .then(async ({ user, trees }) => {
         if (!active) return
         setBackendUser(user)
         setOwnedTrees(trees)
+        setModerationLoading(true)
+        setModerationError('')
+        try {
+          const reports = await listOwnedTreeReports(trees.map(tree => tree.id))
+          if (active) setModerationReports(reports)
+        } catch (error) {
+          if (active) setModerationError(error.message || 'Impossible de charger les signalements.')
+        } finally {
+          if (active) setModerationLoading(false)
+        }
       })
       .catch(error => {
         if (active) setDashboardError(error.message || 'Impossible de charger vos sapins.')
@@ -290,6 +354,27 @@ export default function App() {
 
     return () => { active = false }
   }, [activeView, backendUser?.id])
+
+  const ownedTreeIdsKey = ownedTrees.map(tree => tree.id).filter(Boolean).sort().join('|')
+
+  // Les nouveaux signalements arrivent dans l'espace personnel du propriétaire en temps réel.
+  useEffect(() => {
+    if (!isSupabaseConfigured || activeView !== 'account' || !ownedTreeIdsKey) return undefined
+    let active = true
+    const refreshReports = async () => {
+      try {
+        const reports = await listOwnedTreeReports(ownedTreeIdsKey.split('|'))
+        if (active) setModerationReports(reports)
+      } catch (error) {
+        if (active) setModerationError(error.message || 'Actualisation des signalements impossible.')
+      }
+    }
+    const channel = subscribeToWishReports(() => { void refreshReports() })
+    return () => {
+      active = false
+      void removeRealtimeChannel(channel)
+    }
+  }, [activeView, ownedTreeIdsKey])
 
   // Galerie communautaire : Supabase ne renvoie que les sapins publics (RLS).
   useEffect(() => {
@@ -418,6 +503,15 @@ export default function App() {
   }, [activeView, revealPlaying, revealIndex, revealWishes.length])
 
   useEffect(() => () => music.stop(), [])
+
+  useEffect(() => {
+    if (!wishReportTarget || wishReportBusy) return undefined
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setWishReportTarget(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [wishReportTarget, wishReportBusy])
 
   useEffect(() => {
     if (picked && !wishes.some(wish => wish.id === picked.id)) setPicked(null)
@@ -722,6 +816,61 @@ export default function App() {
     }
   }
 
+  const openWishReportDialog = wish => {
+    setWishReportTarget(wish)
+    setWishReportReason('inappropriate')
+    setWishReportDetails('')
+    setWishReportError('')
+  }
+
+  const submitWishReport = async event => {
+    event.preventDefault()
+    if (!wishReportTarget || !currentTree?.id || wishReportBusy) return
+    setWishReportBusy(true)
+    setWishReportError('')
+    try {
+      const result = await createWishReport(currentTree.id, wishReportTarget.id, {
+        reason: wishReportReason,
+        details: wishReportDetails,
+      })
+      setBackendUser(result.user)
+      setWishReportTarget(null)
+      setWishReportDetails('')
+      setActionStatus('Merci. Votre signalement a été transmis au propriétaire du sapin.')
+      setAnnouncement('Signalement transmis au propriétaire du sapin.')
+    } catch (error) {
+      setWishReportError(error.message || 'Impossible de transmettre ce signalement.')
+    } finally {
+      setWishReportBusy(false)
+    }
+  }
+
+  const moderateWishReport = async (report, action) => {
+    if (!report || moderationBusyId) return
+    if (action === 'remove' && !window.confirm('Retirer définitivement ce vœu du sapin ? Le signalement restera conservé dans votre historique de modération.')) return
+    setModerationBusyId(report.id)
+    setModerationError('')
+    try {
+      if (action === 'remove' && report.wish_id) {
+        await deleteTreeWish(report.wish_id)
+      }
+      const status = action === 'remove' ? 'actioned' : action
+      await updateWishReportStatus(report.id, status)
+      const reports = await listOwnedTreeReports(ownedTrees.map(tree => tree.id))
+      setModerationReports(reports)
+      if (action === 'remove' && currentTree?.id === report.tree_id) {
+        const latestWishes = await listTreeWishes(report.tree_id)
+        setWishes(latestWishes)
+        setPicked(current => current && latestWishes.some(wish => wish.id === current.id) ? current : null)
+      }
+      setActionStatus(action === 'remove' ? 'Le vœu a été retiré et le signalement archivé.' : action === 'dismissed' ? 'Le signalement a été classé sans suite.' : 'Le signalement a été marqué comme examiné.')
+    } catch (error) {
+      setModerationError(error.message || 'Impossible de traiter ce signalement.')
+    } finally {
+      setModerationBusyId(null)
+    }
+  }
+
   const handleOpenNotification = async notification => {
     setNotificationsOpen(false)
     try {
@@ -741,7 +890,7 @@ export default function App() {
       setBackendState('online')
       try { localStorage.setItem(CURRENT_TREE_KEY, tree.slug) } catch { /* L’URL reste le lien de référence. */ }
       window.history.pushState({}, '', `/sapin/${tree.slug}`)
-      navigate('wishes')
+      navigate(notification.event_type === 'wish_reported' ? 'account' : 'wishes')
     } catch (error) {
       setActionStatus(error.message || 'Impossible d’ouvrir cette notification.')
     }
@@ -943,6 +1092,10 @@ export default function App() {
         lit={lit}
         settings={treeSettingsDraft}
         wishes={wishes}
+        wishCount={wishes.length}
+        openedGiftIds={openedGiftIds}
+        onGiftOpen={openGiftReward}
+        onGiftLocked={reportLockedGift}
         picked={picked}
         onPick={wish => {
           setPicked(wish)
@@ -1023,8 +1176,8 @@ export default function App() {
                     <div className="notification-list">
                       {notifications.map(notification => (
                         <button type="button" key={notification.id} className={`notification-item ${notification.is_read ? '' : 'is-unread'}`} onClick={() => void handleOpenNotification(notification)}>
-                          <span className="notification-item-icon"><Icon name={notification.event_type === 'wish_reacted' ? 'heart' : notification.event_type === 'voice_added' ? 'music' : 'gift'} /></span>
-                          <span className="notification-item-copy"><strong>{notification.event_type === 'wish_reacted' ? 'Une réaction à votre vœu' : notification.event_type === 'voice_added' ? 'Un message vocal' : 'Un nouveau vœu'}</strong><span>{notification.message}</span><small>{notification.tree_name} · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(notification.created_at))}</small></span>
+                          <span className="notification-item-icon"><Icon name={notification.event_type === 'wish_reacted' ? 'heart' : notification.event_type === 'voice_added' ? 'music' : notification.event_type === 'wish_reported' ? 'flag' : 'gift'} /></span>
+                          <span className="notification-item-copy"><strong>{notification.event_type === 'wish_reacted' ? 'Une réaction à votre vœu' : notification.event_type === 'voice_added' ? 'Un message vocal' : notification.event_type === 'wish_reported' ? 'Un vœu a été signalé' : 'Un nouveau vœu'}</strong><span>{notification.message}</span><small>{notification.tree_name} · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(notification.created_at))}</small></span>
                           {!notification.is_read && <i className="notification-unread-dot" aria-label="Non lue" />}
                         </button>
                       ))}
@@ -1178,7 +1331,19 @@ export default function App() {
               <div className="studio-stage-card">
                 <div className="stage-card-top"><span><i /> Aperçu en direct</span><span>3D interactif</span></div>
                 {renderTree('tree-frame--studio')}
-                <div className="stage-card-bottom"><span>Faites glisser pour explorer</span><span className="stage-dot-separator">·</span><span>Sélectionnez une boule pour lire son vœu</span></div>
+                <div className="stage-card-bottom"><span>Faites glisser pour explorer</span><span className="stage-dot-separator">·</span><span>Sélectionnez une boule ou un cadeau pour découvrir une surprise</span></div>
+                <div className="gift-milestone-panel" aria-label="Cadeaux à débloquer">
+                  <div className="gift-milestone-heading"><span>Les surprises de Nicolas</span><small>{giftProgress.filter(item => item.unlocked).length} / {GIFT_REWARDS.length} cadeaux débloqués</small></div>
+                  <div className="gift-milestone-list">
+                    {giftProgress.map(reward => (
+                      <button key={reward.id} type="button" className={`gift-milestone ${reward.unlocked ? 'is-unlocked' : 'is-locked'} ${openedGiftIds.includes(reward.id) ? 'is-opened' : ''}`} onClick={() => reward.unlocked ? openGiftReward(reward) : reportLockedGift({ requiredWishes: reward.requiredWishes, currentWishes: wishes.length })} aria-label={reward.unlocked ? `Découvrir ${reward.title}` : `${reward.title}, déverrouillé à ${reward.requiredWishes} vœux`}>
+                        <span className="gift-milestone-symbol">{reward.unlocked ? reward.symbol : '🔒'}</span>
+                        <span className="gift-milestone-copy"><strong>{reward.title}</strong><small>{reward.unlocked ? (openedGiftIds.includes(reward.id) ? 'Surprise découverte' : 'Surprise disponible') : `${reward.requiredWishes} vœux nécessaires`}</small></span>
+                        <span className="gift-milestone-status">{reward.unlocked ? 'Ouvrir' : `${reward.requiredWishes} / 16`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <aside className="studio-sidebar wish-panel" aria-label="Ajouter un vœu">
@@ -1265,6 +1430,11 @@ export default function App() {
                               )
                             })}
                           </div>
+                        )}
+                        {isSupabaseConfigured && currentTree?.is_public && backendUser?.id !== wish.authorId && (
+                          <button type="button" className="wish-card-report" onClick={() => openWishReportDialog(wish)} aria-label={`Signaler le vœu ${wish.text}`}>
+                            <Icon name="flag" /><span>Signaler</span>
+                          </button>
                         )}
                         {canRemoveWish(wish) && <button type="button" className="wish-card-remove" onClick={() => void removeWish(wish)} aria-label={`Décrocher le vœu ${wish.text}`}><Icon name="trash" /></button>}
                       </article>
@@ -1507,6 +1677,46 @@ export default function App() {
                     </div>
                   ) : null
                 })()}
+
+                {ownedTrees.length > 0 && (
+                  <section className="moderation-section" aria-labelledby="moderation-title">
+                    <div className="account-section-heading moderation-heading">
+                      <div><small>Veiller à la bienveillance</small><h2 id="moderation-title">Signalements à examiner</h2></div>
+                      <span className="moderation-count">{moderationReports.filter(report => report.status === 'open').length} en attente</span>
+                    </div>
+                    <p className="moderation-intro">Les signalements concernant vos sapins sont privés : seuls vous et la personne qui a signalé le vœu pouvez consulter le suivi.</p>
+                    {moderationError && <p className="moderation-error" role="alert">{moderationError}</p>}
+                    {moderationLoading ? (
+                      <p className="moderation-empty">Chargement des signalements…</p>
+                    ) : moderationReports.length ? (
+                      <div className="moderation-list">
+                        {moderationReports.map(report => (
+                          <article className="moderation-card" key={report.id}>
+                            <div className="moderation-card-top">
+                              <div><span className="moderation-tree-name">{report.treeName}</span><time dateTime={report.created_at}>{new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(report.created_at))}</time></div>
+                              <span className={`moderation-status moderation-status--${report.status}`}>{report.status === 'open' ? 'À examiner' : report.status === 'reviewed' ? 'Examiné' : report.status === 'dismissed' ? 'Classé sans suite' : 'Vœu retiré'}</span>
+                            </div>
+                            <div className="moderation-reason">Motif : <strong>{report.reason === 'inappropriate' ? 'Contenu inapproprié' : report.reason === 'spam' ? 'Spam ou publicité' : report.reason === 'harassment' ? 'Harcèlement ou attaque' : report.reason === 'personal_information' ? 'Informations personnelles' : 'Autre motif'}</strong></div>
+                            <blockquote className="moderation-quote">« {report.reported_message} »</blockquote>
+                            {report.details && <p className="moderation-details">Précision : {report.details}</p>}
+                            {report.moderation_note && <p className="moderation-details">Note de modération : {report.moderation_note}</p>}
+                            {report.status === 'open' || report.status === 'reviewed' ? (
+                              <div className="moderation-actions">
+                                <button type="button" onClick={() => void moderateWishReport(report, 'reviewed')} disabled={moderationBusyId === report.id}>Marquer examiné</button>
+                                <button type="button" onClick={() => void moderateWishReport(report, 'dismissed')} disabled={moderationBusyId === report.id}>Classer sans suite</button>
+                                {report.wish_id && <button type="button" className="is-danger" onClick={() => void moderateWishReport(report, 'remove')} disabled={moderationBusyId === report.id}>Retirer le vœu</button>}
+                              </div>
+                            ) : (
+                              <p className="moderation-closed-note">Ce signalement a été traité.</p>
+                            )}
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="moderation-empty"><span>✦</span><strong>Aucun signalement pour le moment.</strong><p>Si un visiteur signale un vœu sur l'un de vos sapins, vous le retrouverez ici.</p></div>
+                    )}
+                  </section>
+                )}
               </>
             )}
           </section>
@@ -1535,6 +1745,49 @@ export default function App() {
 
       <footer className="site-footer"><span>Christmas Dev Challenge 2026 · Bénin</span><span className="footer-separator">✦</span><span>Un vœu. Une lumière. Une magie à partager.</span></footer>
       {actionStatus && activeView !== 'share' && <div className="toast-status" role="status">{actionStatus}</div>}
+      {wishReportTarget && (
+        <div className="wish-report-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && !wishReportBusy && setWishReportTarget(null)}>
+          <section className="wish-report-dialog" role="dialog" aria-modal="true" aria-labelledby="wish-report-title">
+            <button className="wish-report-close" type="button" onClick={() => setWishReportTarget(null)} disabled={wishReportBusy} aria-label="Fermer le formulaire de signalement">×</button>
+            <span className="wish-report-kicker"><Icon name="flag" /> Préserver la bienveillance</span>
+            <h2 id="wish-report-title">Signaler ce vœu</h2>
+            <p className="wish-report-preview">« {wishReportTarget.text} »</p>
+            <form onSubmit={submitWishReport} className="wish-report-form">
+              <label htmlFor="wish-report-reason">Pourquoi signalez-vous ce message ?</label>
+              <select id="wish-report-reason" value={wishReportReason} onChange={event => setWishReportReason(event.target.value)} disabled={wishReportBusy}>
+                <option value="inappropriate">Contenu inapproprié</option>
+                <option value="spam">Spam ou publicité</option>
+                <option value="harassment">Harcèlement ou attaque</option>
+                <option value="personal_information">Informations personnelles</option>
+                <option value="other">Autre motif</option>
+              </select>
+              <label htmlFor="wish-report-details">Précisions (facultatif)</label>
+              <textarea id="wish-report-details" value={wishReportDetails} onChange={event => setWishReportDetails(event.target.value.slice(0, 300))} maxLength={300} rows={3} placeholder="Expliquez brièvement le problème…" disabled={wishReportBusy} />
+              <small className="wish-report-counter">{wishReportDetails.length}/300 caractères · Le signalement reste confidentiel.</small>
+              {wishReportError && <p className="wish-report-error" role="alert">{wishReportError}</p>}
+              <div className="wish-report-actions">
+                <button type="button" className="button-secondary" onClick={() => setWishReportTarget(null)} disabled={wishReportBusy}>Annuler</button>
+                <button type="submit" className="button-primary" disabled={wishReportBusy}>{wishReportBusy ? 'Envoi…' : 'Envoyer le signalement'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {activeGiftReward && (
+        <div className="gift-reward-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && setActiveGiftReward(null)}>
+          <section className="gift-reward-dialog" role="dialog" aria-modal="true" aria-labelledby="gift-reward-title">
+            <button className="gift-reward-close" type="button" onClick={() => setActiveGiftReward(null)} aria-label="Fermer la surprise">×</button>
+            <span className="gift-reward-kicker">Une surprise de Nicolas</span>
+            <span className="gift-reward-emblem" style={{ '--gift-accent': activeGiftReward.accent }}>{activeGiftReward.symbol}</span>
+            <p className="gift-reward-subtitle">{activeGiftReward.subtitle}</p>
+            <h2 id="gift-reward-title">{activeGiftReward.title}</h2>
+            <p className="gift-reward-message">{activeGiftReward.message}</p>
+            <div className="gift-reward-divider"><span>✦</span></div>
+            <button className="button-primary gift-reward-action" type="button" onClick={() => setActiveGiftReward(null)}>Merci pour cette magie</button>
+          </section>
+        </div>
+      )}
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
         </main>
       )}

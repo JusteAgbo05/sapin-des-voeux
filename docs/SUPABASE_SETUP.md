@@ -110,7 +110,7 @@ La galerie lit les sapins dont `is_public = true` et affiche les 36 plus récent
 L'interface propose une recherche par nom et un tri par date ou nombre de vœux. Les cartes utilisent des miniatures CSS légères plutôt que d'instancier plusieurs scènes Three.js, afin de limiter la charge et de mieux préserver les performances sur mobile.
 
 
-## Migration - réactions et notifications
+## Migration — réactions et notifications
 
 Après avoir installé le schéma initial (`supabase/schema.sql`), exécutez une seule fois le fichier `supabase/migrations/20261223_reactions_notifications.sql` dans **Supabase → SQL Editor**.
 
@@ -123,3 +123,13 @@ Cette migration ajoute :
 - les événements Realtime pour les réactions et les notifications.
 
 N'accordez pas de droit d'insertion direct sur `notifications` au navigateur : les lignes sont créées par les déclencheurs SQL. Seul le destinataire peut lire ses notifications et modifier leur champ `is_read`.
+
+## Migration — signalement et modération communautaire
+
+Après les migrations réactions/notifications et messages vocaux, exécutez `supabase/migrations/20261224_wish_moderation.sql` dans **Supabase → SQL Editor**.
+
+Cette migration crée la table privée `wish_reports`, les politiques RLS, les déclencheurs de validation et de notification, puis active Realtime. Un visiteur peut signaler un vœu public ; le propriétaire retrouve les signalements dans **Mon espace → Signalements à examiner**. Il peut marquer un signalement comme examiné, le classer sans suite ou retirer le vœu. Le texte signalé est conservé dans l'historique même si le vœu est retiré.
+
+La base limite à cinq signalements par session Supabase et par heure, et empêche un utilisateur de signaler son propre vœu ou de signaler deux fois le même vœu. Cette limite constitue une protection de base ; elle ne remplace pas un CAPTCHA contre des abus coordonnés.
+
+Voir `docs/MODERATION_SETUP.md` pour le parcours de test et les détails des permissions.

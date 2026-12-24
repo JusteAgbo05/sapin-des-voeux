@@ -166,3 +166,25 @@ Les choix disponibles sont :
 - **Couleur par défaut des vœux :** six finitions disponibles.
 
 L'atelier place la scène 3D en premier sur smartphone, puis empile le catalogue et le formulaire de vœu en panneaux séparés. Les options du propriétaire restent utilisables au toucher et la scène peut être tournée au doigt.
+
+## Personnages et décor vivant (V12)
+
+La scène 3D intègre désormais un Père Noël qui salue les visiteurs, un bonhomme de neige animé et des cadeaux qui flottent très légèrement. Le Père Noël et le bonhomme de neige réagissent lorsqu'un nouveau vœu arrive ; ils peuvent également être touchés/cliqués dans la scène pour déclencher une courte animation. Les personnages sont réduits et repositionnés sur les vues étroites afin de préserver la place du sapin. Une représentation SVG simplifiée reste disponible lorsque WebGL n'est pas pris en charge.
+
+## Animation du traîneau
+
+Voir `docs/TRAINEAU_NOEL_V13.md`.
+
+## Village de Noël (V14)
+
+La scène 3D comprend désormais un village hivernal en arrière-plan : chalets aux fenêtres chaleureuses, toitures enneigées, couronnes, guirlandes, cheminées avec fumée animée, sapins enneigés, lanternes et chemin courbe. Le village reste derrière le sapin, le Père Noël et le bonhomme de neige pour préserver la hiérarchie visuelle. Une version simplifiée est également dessinée dans le fallback SVG lorsque WebGL est indisponible. Le groupe décoratif est adapté aux écrans étroits et n'ajoute aucune dépendance ou migration Supabase.
+
+Voir [`docs/VILLAGE_NOEL_V14.md`](docs/VILLAGE_NOEL_V14.md).
+
+## Cadeaux interactifs
+
+Quatre surprises se débloquent à mesure que le sapin reçoit des vœux : à 4, 8, 12 et 16 vœux. Les cadeaux s'ouvrent dans la scène 3D et révèlent un message festif. Les découvertes sont mémorisées localement par sapin et par navigateur ; aucune migration Supabase n'est requise. Voir `docs/CADEAUX_INTERACTIFS_V15.md`.
+
+## Modération communautaire
+
+Les visiteurs peuvent signaler un vœu. Le propriétaire traite les signalements depuis son espace personnel. Voir `docs/MODERATION_SETUP.md` et appliquer la migration `supabase/migrations/20261224_wish_moderation.sql`.
