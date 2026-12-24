@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './ChristmasIntro.css'
+import ChristmasCountdown from '../ChristmasCountdown/ChristmasCountdown.jsx'
 
 const LETTERS = [
   { word: 'Merry', delay: 0 },
@@ -113,6 +114,7 @@ export default function ChristmasIntro({ sound, onToggleSound, onEnter }) {
       <div className="christmas-intro__shade" aria-hidden="true" />
       <div className="christmas-intro__grain" aria-hidden="true" />
       <div className="christmas-intro__transition-glow" aria-hidden="true" />
+      <ChristmasCountdown variant="intro" />
 
       <div className="christmas-intro__snow" aria-hidden="true">
         {SNOW_PARTICLES.map(([left, top, delay, duration], index) => (

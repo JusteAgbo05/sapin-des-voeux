@@ -1,0 +1,230 @@
+.christmas-countdown {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  isolation: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.christmas-countdown__lights {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  pointer-events: none;
+}
+
+.christmas-countdown__wire {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  left: 0;
+  height: 8px;
+  border-top: 1px solid rgba(230, 208, 169, .38);
+  border-radius: 0 0 50% 50%;
+  filter: drop-shadow(0 1px 3px rgba(255, 205, 117, .25));
+}
+
+.christmas-countdown__lights i {
+  position: relative;
+  top: 1px;
+  width: 7px;
+  height: 10px;
+  flex: 0 0 7px;
+  border-radius: 45% 45% 55% 55%;
+  background: var(--bulb-color, #e7ba5d);
+  box-shadow: 0 0 7px 2px color-mix(in srgb, var(--bulb-color, #e7ba5d) 72%, transparent), 0 0 17px color-mix(in srgb, var(--bulb-color, #e7ba5d) 48%, transparent);
+  transform-origin: 50% -3px;
+  animation: countdown-light-glow 2.7s ease-in-out calc(var(--light-index) * -0.17s) infinite alternate;
+}
+
+.christmas-countdown__lights i:nth-of-type(3n + 1) { --bulb-color: #f0c76d; }
+.christmas-countdown__lights i:nth-of-type(3n + 2) { --bulb-color: #e66d61; }
+.christmas-countdown__lights i:nth-of-type(3n) { --bulb-color: #68bd8c; }
+
+.christmas-countdown__pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px 7px 14px;
+  border: 1px solid rgba(242, 207, 145, .35);
+  border-radius: 13px;
+  color: #f8efdf;
+  background: linear-gradient(125deg, rgba(30, 27, 37, .84), rgba(12, 23, 42, .86));
+  box-shadow: 0 7px 24px rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .08), 0 0 20px rgba(237, 185, 93, .08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.christmas-countdown__sparkle {
+  flex: 0 0 auto;
+  color: #f3c96f;
+  font-size: .88rem;
+  text-shadow: 0 0 11px rgba(255, 213, 126, .7);
+  animation: countdown-sparkle 3s ease-in-out infinite;
+}
+
+.christmas-countdown__clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.christmas-countdown__unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.christmas-countdown__unit strong {
+  display: inline-block;
+  color: #f7c86e;
+  font-family: var(--sans, 'Manrope', system-ui, sans-serif);
+  font-size: .96rem;
+  font-weight: 850;
+  letter-spacing: .015em;
+  line-height: 1;
+  text-shadow: 0 0 13px rgba(255, 196, 91, .22);
+  animation: countdown-number-tick .32s ease both;
+}
+
+.christmas-countdown__unit small {
+  color: rgba(249, 239, 219, .82);
+  font-size: .65rem;
+  font-weight: 700;
+}
+
+.christmas-countdown__divider {
+  width: 1px;
+  height: 18px;
+  flex: 0 0 1px;
+  background: linear-gradient(180deg, transparent, rgba(238, 207, 157, .58), transparent);
+}
+
+.christmas-countdown__caption {
+  color: rgba(247, 239, 222, .9);
+  font-family: var(--serif, 'Cormorant Garamond', Georgia, serif);
+  font-size: .92rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.christmas-countdown__greeting {
+  color: #ffdc98;
+  font-family: var(--serif, 'Cormorant Garamond', Georgia, serif);
+  font-size: 1.12rem;
+  font-style: italic;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 0 16px rgba(246, 197, 106, .34);
+}
+
+/* Le compteur fait partie du chrome fixe de la plateforme. */
+.christmas-countdown--platform {
+  min-height: 31px;
+  justify-content: flex-start;
+  padding: 2px 0 3px;
+}
+
+.christmas-countdown--platform .christmas-countdown__lights {
+  left: -3.5vw;
+  right: -3.5vw;
+  height: 17px;
+  opacity: .73;
+}
+
+.christmas-countdown--platform .christmas-countdown__pill {
+  gap: 8px;
+  padding: 5px 10px 5px 11px;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .16), inset 0 1px rgba(255,255,255,.07);
+}
+
+.christmas-countdown--platform .christmas-countdown__unit strong { font-size: .82rem; }
+.christmas-countdown--platform .christmas-countdown__unit small { font-size: .58rem; }
+.christmas-countdown--platform .christmas-countdown__caption { font-size: .78rem; }
+.christmas-countdown--platform .christmas-countdown__sparkle { font-size: .76rem; }
+
+/* Sur l'écran d'ouverture, le compteur flotte au centre sous les guirlandes. */
+.christmas-countdown--intro {
+  position: absolute;
+  z-index: 4;
+  top: clamp(18px, 3vh, 30px);
+  left: 50%;
+  justify-content: center;
+  transform: translateX(-50%);
+}
+
+.christmas-countdown--intro .christmas-countdown__lights {
+  top: -19px;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 24px;
+}
+
+.christmas-countdown--intro .christmas-countdown__lights i {
+  width: 9px;
+  height: 13px;
+  flex-basis: 9px;
+}
+
+.christmas-countdown--intro .christmas-countdown__pill {
+  padding: 9px 15px;
+  border-radius: 14px;
+}
+
+.christmas-countdown--intro .christmas-countdown__unit strong { font-size: 1.06rem; }
+.christmas-countdown--intro .christmas-countdown__unit small { font-size: .69rem; }
+.christmas-countdown--intro .christmas-countdown__caption { font-size: 1rem; }
+
+@keyframes countdown-light-glow {
+  0%, 100% { opacity: .58; filter: brightness(.84); transform: rotate(-2deg); }
+  50% { opacity: 1; filter: brightness(1.4); transform: rotate(2deg); }
+}
+
+@keyframes countdown-number-tick {
+  from { opacity: .4; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes countdown-sparkle {
+  0%, 100% { opacity: .7; transform: scale(.88) rotate(-8deg); }
+  50% { opacity: 1; transform: scale(1.13) rotate(8deg); }
+}
+
+@media (max-width: 760px) {
+  .christmas-countdown--intro {
+    top: max(60px, calc(env(safe-area-inset-top) + 55px));
+  }
+  .christmas-countdown--intro .christmas-countdown__pill {
+    gap: 8px;
+    padding: 8px 11px;
+  }
+  .christmas-countdown--intro .christmas-countdown__unit strong { font-size: .9rem; }
+  .christmas-countdown--intro .christmas-countdown__unit small { font-size: .58rem; }
+  .christmas-countdown--intro .christmas-countdown__caption { font-size: .82rem; }
+}
+
+@media (max-width: 420px) {
+  .christmas-countdown__pill { gap: 7px; padding-inline: 9px; }
+  .christmas-countdown__clock { gap: 5px; }
+  .christmas-countdown--intro .christmas-countdown__pill { gap: 6px; padding: 7px 9px; }
+  .christmas-countdown--intro .christmas-countdown__caption { font-size: .72rem; }
+  .christmas-countdown--platform .christmas-countdown__caption { font-size: .69rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .christmas-countdown__lights i,
+  .christmas-countdown__sparkle,
+  .christmas-countdown__unit strong { animation: none !important; }
+}

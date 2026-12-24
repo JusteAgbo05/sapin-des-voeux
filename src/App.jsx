@@ -3,7 +3,10 @@ import Tree, { SLOTS, COLORS } from './Tree.jsx'
 import * as music from './music.js'
 import { createWishImage, saveImage } from './saveImage.js'
 import ChristmasIntro from './components/ChristmasIntro/ChristmasIntro.jsx'
+import ChristmasCountdown from './components/ChristmasCountdown/ChristmasCountdown.jsx'
 import AccountProtection from './components/AccountProtection/AccountProtection.jsx'
+import { VoiceRecorder, WishVoicePlayer } from './components/VoiceMessages/VoiceMessages.jsx'
+import { DEFAULT_TREE_SETTINGS, normalizeTreeSettings, TREE_CUSTOMIZATION_OPTIONS } from './treeCustomization.js'
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient.js'
 import {
   addTreeWish,
@@ -17,6 +20,7 @@ import {
   listTreeWishes,
   listWishReactions,
   toggleWishReaction,
+  uploadWishVoiceMessage,
   listUserNotifications,
   markNotificationRead,
   markAllNotificationsRead,
@@ -122,8 +126,12 @@ export default function App() {
   const [backendUser, setBackendUser] = useState(null)
   const [backendState, setBackendState] = useState(isSupabaseConfigured ? 'loading' : 'local')
   const [text, setText] = useState('')
-  const [selectedColor, setSelectedColor] = useState(2)
+  const [selectedColor, setSelectedColor] = useState(DEFAULT_TREE_SETTINGS.defaultColor)
+  const [treeSettingsDraft, setTreeSettingsDraft] = useState({ ...DEFAULT_TREE_SETTINGS })
+  const [treeSettingsSaving, setTreeSettingsSaving] = useState(false)
   const [picked, setPicked] = useState(null)
+  const [revealIndex, setRevealIndex] = useState(0)
+  const [revealPlaying, setRevealPlaying] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [exporting, setExporting] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -142,12 +150,23 @@ export default function App() {
   const [editingTreeName, setEditingTreeName] = useState('')
   const [wishReactionSummaries, setWishReactionSummaries] = useState({})
   const [reactionPending, setReactionPending] = useState({})
+  const [voiceDraft, setVoiceDraft] = useState(null)
+  const [voiceRecording, setVoiceRecording] = useState(false)
+  const [voiceUploading, setVoiceUploading] = useState(false)
+  const [voicePending, setVoicePending] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [notificationsBusy, setNotificationsBusy] = useState(false)
   const canvas = useRef(null)
   const full = wishes.length >= SLOTS.length
+
+  const revealWishes = [...wishes].sort((first, second) => {
+    const firstSlot = Number.isInteger(first.slot) ? first.slot : Number.MAX_SAFE_INTEGER
+    const secondSlot = Number.isInteger(second.slot) ? second.slot : Number.MAX_SAFE_INTEGER
+    return firstSlot - secondSlot
+  })
+  const activeRevealWish = revealWishes[revealIndex] || null
 
   const enterPlatform = useCallback(() => {
     try { sessionStorage.setItem(INTRO_SESSION_KEY, 'true') } catch { /* Le parcours reste accessible si le stockage est indisponible. */ }
@@ -217,6 +236,22 @@ export default function App() {
     void initializeBackend()
     return () => { cancelled = true }
   }, [])
+
+  // Les préférences de décoration sont stockées dans le champ JSONB settings du sapin.
+  // À chaque changement de sapin, on recharge son style et sa couleur par défaut.
+  useEffect(() => {
+    setVoiceDraft(null)
+    setVoicePending(null)
+    setVoiceRecording(false)
+  }, [currentTree?.id])
+
+  useEffect(() => {
+    if (!currentTree?.id) return
+    const settings = normalizeTreeSettings(currentTree.settings)
+    setTreeSettingsDraft(settings)
+    setLit(settings.lit)
+    setSelectedColor(settings.defaultColor)
+  }, [currentTree?.id])
 
   // Synchronise l'état React lorsque Supabase confirme une adresse ou actualise une session.
   useEffect(() => {
@@ -361,6 +396,27 @@ export default function App() {
     }
   }, [backendUser?.id])
 
+  // La révélation suit l'ordre des emplacements sur le sapin et met en lumière
+  // la décoration active dans la scène 3D.
+  useEffect(() => {
+    if (activeView !== 'reveal') return
+    setPicked(activeRevealWish)
+  }, [activeView, revealIndex, wishes])
+
+  // Défilement cinématique : chaque souhait reste affiché quelques secondes.
+  // L'utilisateur peut interrompre la lecture à tout moment, notamment pour écouter un vocal.
+  useEffect(() => {
+    if (activeView !== 'reveal' || !revealPlaying || revealWishes.length <= 1) return undefined
+    const timer = window.setTimeout(() => {
+      if (revealIndex >= revealWishes.length - 1) {
+        setRevealPlaying(false)
+      } else {
+        setRevealIndex(index => Math.min(index + 1, revealWishes.length - 1))
+      }
+    }, 6500)
+    return () => window.clearTimeout(timer)
+  }, [activeView, revealPlaying, revealIndex, revealWishes.length])
+
   useEffect(() => () => music.stop(), [])
 
   useEffect(() => {
@@ -371,7 +427,36 @@ export default function App() {
     setActiveView(view)
     setMobileMenuOpen(false)
     setActionStatus('')
-    if (view === 'studio') setLit(true)
+  }
+
+  const startWishReveal = () => {
+    if (!revealWishes.length) return
+    setRevealIndex(0)
+    setPicked(revealWishes[0])
+    setRevealPlaying(revealWishes.length > 1)
+    setMobileMenuOpen(false)
+    setActionStatus('')
+    setActiveView('reveal')
+  }
+
+  const leaveWishReveal = () => {
+    setRevealPlaying(false)
+    navigate('wishes')
+  }
+
+  const moveReveal = direction => {
+    setRevealPlaying(false)
+    setRevealIndex(index => Math.max(0, Math.min(revealWishes.length - 1, index + direction)))
+  }
+
+  const toggleRevealPlayback = () => {
+    if (revealWishes.length <= 1) return
+    if (!revealPlaying && revealIndex >= revealWishes.length - 1) {
+      setRevealIndex(0)
+      setRevealPlaying(true)
+      return
+    }
+    setRevealPlaying(value => !value)
   }
 
   const ensureCurrentTree = async () => {
@@ -381,7 +466,7 @@ export default function App() {
       throw new Error('Le sapin demandé n’a pas pu être chargé. Vérifiez le lien avant de réessayer.')
     }
 
-    const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { lit: true } })
+    const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { ...DEFAULT_TREE_SETTINGS } })
     setCurrentTree(tree)
     setBackendUser(user)
     setWishes([])
@@ -411,6 +496,53 @@ export default function App() {
     }
   }
 
+  const canCustomizeCurrentTree = !isSupabaseConfigured || Boolean(
+    currentTree?.id && backendUser?.id && backendUser.id === currentTree.owner_id,
+  )
+
+  const changeTreeSetting = (key, value) => {
+    if (key === 'defaultColor') setSelectedColor(value)
+    if (key === 'lit') setLit(Boolean(value))
+    setTreeSettingsDraft(current => normalizeTreeSettings({ ...current, [key]: value }))
+  }
+
+  const resetTreeSettings = () => {
+    setTreeSettingsDraft({ ...DEFAULT_TREE_SETTINGS })
+    setLit(DEFAULT_TREE_SETTINGS.lit)
+    setSelectedColor(DEFAULT_TREE_SETTINGS.defaultColor)
+    setActionStatus('Le style d’origine est rétabli dans l’aperçu. Enregistrez pour le conserver.')
+  }
+
+  const saveTreeCustomization = async () => {
+    if (treeSettingsSaving) return
+    const settings = normalizeTreeSettings({ ...treeSettingsDraft, lit, defaultColor: selectedColor })
+
+    if (!isSupabaseConfigured) {
+      try { localStorage.setItem('sapin-des-voeux-design', JSON.stringify(settings)) } catch { /* Le style reste appliqué à cet aperçu. */ }
+      setTreeSettingsDraft(settings)
+      setActionStatus('Votre style est appliqué à cet aperçu local.')
+      return
+    }
+
+    if (!currentTree?.id || !canCustomizeCurrentTree) {
+      setActionStatus('Seul le propriétaire peut enregistrer le style de ce sapin.')
+      return
+    }
+
+    setTreeSettingsSaving(true)
+    try {
+      const updated = await updateOwnedTree(currentTree.id, { settings })
+      setCurrentTree(current => current?.id === updated.id ? { ...current, ...updated } : current)
+      setTreeSettingsDraft(settings)
+      setActionStatus('Votre sapin a adopté son nouveau style. Les changements sont enregistrés !')
+      setAnnouncement('Personnalisation du sapin enregistrée.')
+    } catch (error) {
+      setActionStatus(error.message || 'Impossible d’enregistrer la personnalisation.')
+    } finally {
+      setTreeSettingsSaving(false)
+    }
+  }
+
   const refreshOwnedTrees = async () => {
     if (!isSupabaseConfigured) return
     const result = await listOwnedTrees()
@@ -422,7 +554,7 @@ export default function App() {
     setDashboardBusy(true)
     setDashboardError('')
     try {
-      const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { lit: true } })
+      const { tree, user } = await createTree({ name: 'Mon sapin des vœux', settings: { ...DEFAULT_TREE_SETTINGS } })
       setCurrentTree(tree)
       setBackendUser(user)
       setWishes([])
@@ -645,10 +777,34 @@ export default function App() {
     }
   }
 
+  const handleVoiceDraftChange = recording => {
+    setVoiceDraft(recording)
+    if (!recording) setVoicePending(null)
+  }
+
+  const retryPendingVoiceUpload = async () => {
+    if (!voicePending || !voiceDraft || voiceUploading) return
+    setVoiceUploading(true)
+    try {
+      const voiceMessage = await uploadWishVoiceMessage(voicePending.treeId, voicePending.wishId, voiceDraft)
+      const updatedWish = wishes.find(item => item.id === voicePending.wishId)
+      setWishes(current => current.map(item => item.id === voicePending.wishId ? { ...item, voiceMessage } : item))
+      if (updatedWish) setPicked({ ...updatedWish, voiceMessage })
+      setVoiceDraft(null)
+      setVoicePending(null)
+      setActionStatus('Votre message vocal est maintenant attaché à votre décoration.')
+      setAnnouncement('Message vocal ajouté au vœu.')
+    } catch (error) {
+      setActionStatus(error.message || 'Impossible de joindre le message vocal. Réessayez.')
+    } finally {
+      setVoiceUploading(false)
+    }
+  }
+
   const addWish = async event => {
     event.preventDefault()
     const cleanText = text.trim().slice(0, MAX_WISH_LENGTH)
-    if (!cleanText || full) return
+    if (!cleanText || full || voiceRecording || voiceUploading || voicePending) return
 
     if (isSupabaseConfigured) {
       try {
@@ -660,6 +816,24 @@ export default function App() {
         setText('')
         setActionStatus('')
         setAnnouncement(`Votre vœu a été accroché : ${wish.text}`)
+
+        if (voiceDraft?.blob) {
+          setVoiceUploading(true)
+          try {
+            const voiceMessage = await uploadWishVoiceMessage(tree.id, wish.id, voiceDraft)
+            const wishWithVoice = { ...wish, voiceMessage }
+            setWishes(current => current.map(item => item.id === wish.id ? wishWithVoice : item))
+            setPicked(wishWithVoice)
+            setVoiceDraft(null)
+            setActionStatus('Votre vœu et votre message vocal ont été accrochés au sapin.')
+            setAnnouncement('Votre message vocal accompagne maintenant votre vœu.')
+          } catch (voiceError) {
+            setVoicePending({ treeId: tree.id, wishId: wish.id })
+            setActionStatus(`Votre vœu est bien accroché, mais le message vocal n’a pas pu être envoyé. Vous pouvez réessayer depuis le vœu sélectionné. ${voiceError.message || ''}`)
+          } finally {
+            setVoiceUploading(false)
+          }
+        }
       } catch (error) {
         setActionStatus(error.message || 'Impossible d’accrocher ce vœu.')
       }
@@ -696,6 +870,7 @@ export default function App() {
 
     setAnnouncement(`Vœu décroché : ${target.text}`)
     setWishes(current => current.filter(wish => wish.id !== target.id))
+    if (voicePending?.wishId === target.id) { setVoicePending(null); setVoiceDraft(null) }
     setPicked(null)
     setActionStatus('Ce vœu a été retiré du sapin.')
   }
@@ -766,10 +941,18 @@ export default function App() {
     <div className={`tree-frame ${className || ''}`}>
       <Tree
         lit={lit}
+        settings={treeSettingsDraft}
         wishes={wishes}
         picked={picked}
         onPick={wish => {
           setPicked(wish)
+          if (activeView === 'reveal') {
+            const targetIndex = revealWishes.findIndex(item => item.id === wish.id)
+            if (targetIndex >= 0) {
+              setRevealPlaying(false)
+              setRevealIndex(targetIndex)
+            }
+          }
           setAnnouncement(`Vœu sélectionné : ${wish.text}`)
         }}
         canvasRef={canvas}
@@ -783,6 +966,7 @@ export default function App() {
       ? (second.wish_count || 0) - (first.wish_count || 0)
       : new Date(second.created_at).getTime() - new Date(first.created_at).getTime())
 
+
   return (
     <>
       {introVisible ? (
@@ -792,7 +976,9 @@ export default function App() {
       <div className="ambient-sky" aria-hidden="true"><span /><span /><span /><span /><span /><span /></div>
       <a className="skip-link" href="#page-content">Aller au contenu principal</a>
 
-      <header className="site-header">
+      <div className="site-chrome">
+        <ChristmasCountdown variant="platform" />
+        <header className="site-header">
         <button className="brand" type="button" onClick={() => navigate('home')} aria-label="Le sapin des vœux, accueil">
           <BrandMark />
           <span className="brand-name">Le sapin <em>des vœux</em></span>
@@ -837,8 +1023,8 @@ export default function App() {
                     <div className="notification-list">
                       {notifications.map(notification => (
                         <button type="button" key={notification.id} className={`notification-item ${notification.is_read ? '' : 'is-unread'}`} onClick={() => void handleOpenNotification(notification)}>
-                          <span className="notification-item-icon"><Icon name={notification.event_type === 'wish_reacted' ? 'heart' : 'gift'} /></span>
-                          <span className="notification-item-copy"><strong>{notification.event_type === 'wish_reacted' ? 'Une réaction à votre vœu' : 'Un nouveau vœu'}</strong><span>{notification.message}</span><small>{notification.tree_name} · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(notification.created_at))}</small></span>
+                          <span className="notification-item-icon"><Icon name={notification.event_type === 'wish_reacted' ? 'heart' : notification.event_type === 'voice_added' ? 'music' : 'gift'} /></span>
+                          <span className="notification-item-copy"><strong>{notification.event_type === 'wish_reacted' ? 'Une réaction à votre vœu' : notification.event_type === 'voice_added' ? 'Un message vocal' : 'Un nouveau vœu'}</strong><span>{notification.message}</span><small>{notification.tree_name} · {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(notification.created_at))}</small></span>
                           {!notification.is_read && <i className="notification-unread-dot" aria-label="Non lue" />}
                         </button>
                       ))}
@@ -855,7 +1041,8 @@ export default function App() {
           </button>
           <div className="header-count" aria-live="polite"><strong>{String(wishes.length).padStart(2, '0')}</strong><span>/ {SLOTS.length}</span><small>vœux accrochés</small></div>
         </div>
-      </header>
+        </header>
+      </div>
 
       <div className="ambient-glow ambient-glow--one" aria-hidden="true" />
       <div className="ambient-glow ambient-glow--two" aria-hidden="true" />
@@ -901,28 +1088,91 @@ export default function App() {
             <div className="studio-layout">
               <aside className="studio-sidebar catalog-panel" aria-label="Options de personnalisation">
                 <div className="panel-heading"><span className="panel-icon"><Icon name="palette" /></span><div><small>Votre univers</small><h2>Personnalisation</h2></div></div>
+                {!canCustomizeCurrentTree && isSupabaseConfigured && (
+                  <div className="customization-readonly"><Icon name="lock" /><span>Vous découvrez ce sapin. Seul son propriétaire peut modifier son apparence.</span></div>
+                )}
+
                 <div className="catalog-section">
-                  <p className="section-label">Couleurs des décorations</p>
+                  <p className="section-label">Silhouette du sapin</p>
+                  <div className="design-choice-grid design-choice-grid--three">
+                    {TREE_CUSTOMIZATION_OPTIONS.silhouette.map(option => (
+                      <button key={option.id} type="button" className={`design-choice ${treeSettingsDraft.silhouette === option.id ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('silhouette', option.id)} disabled={!canCustomizeCurrentTree} aria-pressed={treeSettingsDraft.silhouette === option.id}>
+                        <span className="design-choice-symbol">{option.icon}</span><strong>{option.label}</strong><small>{option.description}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="catalog-divider" />
+                <div className="catalog-section">
+                  <p className="section-label">Univers décoratif</p>
+                  <div className="design-theme-grid">
+                    {TREE_CUSTOMIZATION_OPTIONS.theme.map(option => (
+                      <button key={option.id} type="button" className={`design-theme-choice ${treeSettingsDraft.theme === option.id ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('theme', option.id)} disabled={!canCustomizeCurrentTree} aria-pressed={treeSettingsDraft.theme === option.id}>
+                        <span className="theme-swatches">{option.colors.map(color => <i key={color} style={{ background: color }} />)}</span>
+                        <strong>{option.label}</strong><small>{option.description}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="catalog-divider" />
+                <div className="catalog-section">
+                  <p className="section-label">Décoration du sommet</p>
+                  <div className="topper-options">
+                    {TREE_CUSTOMIZATION_OPTIONS.topper.map(option => (
+                      <button key={option.id} type="button" className={`topper-choice ${treeSettingsDraft.topper === option.id ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('topper', option.id)} disabled={!canCustomizeCurrentTree} aria-pressed={treeSettingsDraft.topper === option.id}>
+                        <span>{option.symbol}</span><small>{option.label}</small>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="catalog-divider" />
+                <div className="catalog-section">
+                  <p className="section-label">Guirlandes lumineuses</p>
+                  <div className="garland-options">
+                    {TREE_CUSTOMIZATION_OPTIONS.garland.map(option => (
+                      <button key={option.id} type="button" className={`garland-choice ${treeSettingsDraft.garland === option.id ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('garland', option.id)} disabled={!canCustomizeCurrentTree} aria-pressed={treeSettingsDraft.garland === option.id}>
+                        <span className={`garland-sample garland-sample--${option.id}`} aria-hidden="true"><i /><i /><i /></span>
+                        <span><strong>{option.label}</strong><small>{option.description}</small></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="catalog-divider" />
+                <div className="catalog-section">
+                  <p className="section-label">Couleur de votre vœu</p>
                   <div className="ornament-swatches">
                     {COLORS.map((color, index) => (
-                      <button key={color[0]} type="button" className={`ornament-choice ${selectedColor === index ? 'is-selected' : ''}`} onClick={() => setSelectedColor(index)} aria-pressed={selectedColor === index}>
+                      <button key={color[0]} type="button" className={`ornament-choice ${selectedColor === index ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('defaultColor', index)} aria-pressed={selectedColor === index}>
                         <span className="ornament-ball" style={{ '--swatch': color[0], '--swatch-light': color[1] }} />
                         <small>{COLOR_NAMES[index] || `Couleur ${index + 1}`}</small>
                       </button>
                     ))}
                   </div>
                 </div>
+
                 <div className="catalog-divider" />
                 <div className="catalog-section">
                   <p className="section-label">Éclairage du sapin</p>
-                  <button type="button" className={`lighting-option ${lit ? 'is-selected' : ''}`} onClick={() => setLit(value => !value)} aria-pressed={lit}>
+                  <button type="button" className={`lighting-option ${lit ? 'is-selected' : ''}`} onClick={() => changeTreeSetting('lit', !lit)} disabled={!canCustomizeCurrentTree} aria-pressed={lit}>
                     <span className="lighting-preview"><span /><span /><span /></span>
-                    <span><strong>{lit ? 'Lumières allumées' : 'Lumières éteintes'}</strong><small>Guirlandes et étoile</small></span>
+                    <span><strong>{lit ? 'Lumières allumées' : 'Lumières éteintes'}</strong><small>Guirlandes et sommet</small></span>
                     <i className="toggle-indicator" aria-hidden="true" />
                   </button>
                 </div>
-                <div className="catalog-divider" />
-                <div className="catalog-tip"><Icon name="sparkle" /><p>Astuce : faites glisser le sapin pour l'admirer sous tous les angles.</p></div>
+
+                {canCustomizeCurrentTree && (
+                  <div className="design-save-actions">
+                    <button type="button" className="button-primary button-full" onClick={() => void saveTreeCustomization()} disabled={treeSettingsSaving}>
+                      {treeSettingsSaving ? 'Enregistrement…' : 'Enregistrer mon style'} <Icon name="check" />
+                    </button>
+                    <button type="button" className="design-reset-button" onClick={resetTreeSettings} disabled={treeSettingsSaving}>Réinitialiser</button>
+                  </div>
+                )}
+                <div className="catalog-tip"><Icon name="sparkle" /><p>Votre aperçu se met à jour immédiatement. Enregistrez pour retrouver ce style sur tous vos appareils.</p></div>
               </aside>
 
               <div className="studio-stage-card">
@@ -938,11 +1188,29 @@ export default function App() {
                   <label htmlFor="studio-wish">Votre message</label>
                   <textarea id="studio-wish" value={text} onChange={event => setText(event.target.value)} maxLength={MAX_WISH_LENGTH} placeholder="Un peu de bonheur, de paix et de belles surprises…" rows="4" />
                   <div className="form-meta"><span>Un message sincère, tout simplement.</span><span>{text.length}/{MAX_WISH_LENGTH}</span></div>
-                  <button className="button-primary button-full" type="submit" disabled={full || !text.trim()}>Accrocher mon vœu <Icon name="arrow" /></button>
+                  <VoiceRecorder
+                    value={voiceDraft}
+                    onChange={handleVoiceDraftChange}
+                    onRecordingState={setVoiceRecording}
+                    disabled={!isSupabaseConfigured || full || currentTree?.accepts_wishes === false || voiceUploading || Boolean(voicePending)}
+                  />
+                  <button className="button-primary button-full" type="submit" disabled={full || !text.trim() || voiceRecording || voiceUploading || Boolean(voicePending)}>
+                    {voiceUploading ? 'Envoi du message vocal…' : voicePending ? 'Réessayez le message vocal' : 'Accrocher mon vœu'} <Icon name="arrow" />
+                  </button>
                 </form>
                 <div className="selected-wish-card">
                   <small>Vœu sélectionné</small>
                   <p>{picked ? `« ${picked.text} »` : 'Touchez une décoration sur le sapin pour découvrir son message.'}</p>
+                  {picked?.voiceMessage && <WishVoicePlayer voiceMessage={picked.voiceMessage} compact />}
+                  {picked && voicePending?.wishId === picked.id && (
+                    <div className="voice-pending-note">
+                      <span>Votre vœu est accroché. Le message vocal reste prêt à être envoyé.</span>
+                      <div className="voice-pending-actions">
+                        <button type="button" onClick={() => void retryPendingVoiceUpload()} disabled={voiceUploading}>{voiceUploading ? 'Envoi…' : 'Réessayer l’envoi'}</button>
+                        <button type="button" className="voice-pending-cancel" onClick={() => handleVoiceDraftChange(null)} disabled={voiceUploading}>Retirer le vocal</button>
+                      </div>
+                    </div>
+                  )}
                   {picked && canRemoveWish(picked) && <button type="button" className="remove-wish-button" onClick={() => void removeWish()}>Décrocher ce vœu <Icon name="trash" /></button>}
                 </div>
                 <div className="panel-footer-actions">
@@ -959,7 +1227,10 @@ export default function App() {
           <section className="wishes-page" aria-labelledby="wishes-title">
             <div className="page-heading">
               <div><p className="eyebrow">Un jardin de souhaits</p><h1 id="wishes-title">Les vœux qui font <em>briller le sapin.</em></h1><p>Chaque boule garde un petit morceau d'espoir. Découvrez les souhaits déjà accrochés.</p></div>
-              <button className="button-primary" type="button" onClick={() => void openStudio()}>Ajouter mon vœu <Icon name="arrow" /></button>
+              <div className="wishes-heading-actions">
+                <button className="button-secondary" type="button" onClick={startWishReveal} disabled={!wishes.length}><Icon name="sparkle" /> Révéler les vœux</button>
+                <button className="button-primary" type="button" onClick={() => void openStudio()}>Ajouter mon vœu <Icon name="arrow" /></button>
+              </div>
             </div>
             <div className="wishes-layout">
               <div className="wishes-list-panel">
@@ -972,6 +1243,7 @@ export default function App() {
                           <span className="wish-card-ball" style={{ '--swatch': COLORS[wish.color % COLORS.length][0], '--swatch-light': COLORS[wish.color % COLORS.length][1] }} />
                           <span className="wish-card-content"><small>Vœu n°{String(index + 1).padStart(2, '0')}</small><strong>« {wish.text} »</strong></span>
                         </button>
+                        {wish.voiceMessage && <WishVoicePlayer voiceMessage={wish.voiceMessage} />}
                         {isSupabaseConfigured && (
                           <div className="wish-reactions" aria-label={`Réactions au vœu ${wish.text}`}>
                             {REACTION_OPTIONS.map(reaction => {
@@ -1004,6 +1276,83 @@ export default function App() {
               </div>
               <div className="wishes-tree-panel"><div className="panel-heading"><span className="panel-icon"><Icon name="star" /></span><div><small>Votre création</small><h2>Le sapin illuminé</h2></div></div>{renderTree('tree-frame--compact')}<p>Faites glisser le sapin et touchez une boule pour sélectionner son vœu.</p></div>
             </div>
+          </section>
+        )}
+
+        {activeView === 'reveal' && (
+          <section className="reveal-page" aria-labelledby="reveal-title">
+            <div className="reveal-heading">
+              <div>
+                <p className="eyebrow">Un instant à savourer</p>
+                <h1 id="reveal-title">La magie de vos <em>vœux.</em></h1>
+                <p>Chaque lumière garde un message. Prenez le temps de les découvrir, un à un.</p>
+              </div>
+              <button type="button" className="quiet-link" onClick={leaveWishReveal}>← Retour à mes vœux</button>
+            </div>
+
+            {!revealWishes.length ? (
+              <div className="reveal-empty-state">
+                <span className="reveal-empty-star">✧</span>
+                <h2>Le sapin attend ses premières lumières.</h2>
+                <p>Accrochez quelques souhaits avant de lancer leur révélation.</p>
+                <button type="button" className="button-primary" onClick={() => void openStudio()}>Accrocher un vœu <Icon name="arrow" /></button>
+              </div>
+            ) : activeRevealWish && (
+              <div className="reveal-layout">
+                <div className="reveal-scene-card">
+                  <div className="reveal-scene-top">
+                    <span><i /> Le sapin s'illumine</span>
+                    <strong>{String(revealIndex + 1).padStart(2, '0')} <span>/ {String(revealWishes.length).padStart(2, '0')}</span></strong>
+                  </div>
+                  <div className="reveal-scene-glow" aria-hidden="true" />
+                  {renderTree('tree-frame--reveal')}
+                  <div className="reveal-progress" aria-label={`Vœu ${revealIndex + 1} sur ${revealWishes.length}`}>
+                    {revealWishes.map((wish, index) => (
+                      <button
+                        key={wish.id}
+                        type="button"
+                        className={`reveal-progress-dot ${index === revealIndex ? 'is-current' : ''} ${index < revealIndex ? 'is-revealed' : ''}`}
+                        onClick={() => { setRevealPlaying(false); setRevealIndex(index) }}
+                        aria-label={`Afficher le vœu ${index + 1}`}
+                        aria-current={index === revealIndex ? 'step' : undefined}
+                      />
+                    ))}
+                  </div>
+                  <div className="reveal-scene-bottom"><span>Faites glisser le sapin pour l'explorer</span><span>Une lumière pour chaque souhait</span></div>
+                </div>
+
+                <article className="reveal-message-card" key={activeRevealWish.id} aria-live="polite">
+                  <div className="reveal-message-orbit" aria-hidden="true"><span>✦</span><i /><i /><i /></div>
+                  <div className="reveal-message-meta">
+                    <span>Un souhait à découvrir</span>
+                    <strong>VŒU {String(revealIndex + 1).padStart(2, '0')}</strong>
+                  </div>
+                  <div className="reveal-ornament-wrap">
+                    <span className="reveal-ornament" style={{ '--reveal-color': COLORS[((activeRevealWish.color % COLORS.length) + COLORS.length) % COLORS.length][0], '--reveal-highlight': COLORS[((activeRevealWish.color % COLORS.length) + COLORS.length) % COLORS.length][1] }} />
+                  </div>
+                  <p className="reveal-card-eyebrow">Un message déposé sur le sapin</p>
+                  <h2>« {activeRevealWish.text} »</h2>
+                  <div className="reveal-author"><span>Avec affection,</span><strong>{activeRevealWish.isAnonymous ? 'Un proche' : (activeRevealWish.authorName || 'Un invité')}</strong></div>
+
+                  {activeRevealWish.voiceMessage && (
+                    <div className="reveal-voice-block">
+                      <span className="reveal-voice-label"><Icon name="music" /> Une voix accompagne ce souhait</span>
+                      <WishVoicePlayer voiceMessage={activeRevealWish.voiceMessage} compact />
+                    </div>
+                  )}
+
+                  <div className="reveal-controls">
+                    <button type="button" className="reveal-step-button" onClick={() => moveReveal(-1)} disabled={revealIndex === 0} aria-label="Vœu précédent">←</button>
+                    <button type="button" className="reveal-play-button" onClick={toggleRevealPlayback} disabled={revealWishes.length <= 1}>
+                      <span aria-hidden="true">{revealPlaying ? 'Ⅱ' : '▶'}</span>
+                      {revealPlaying ? 'Mettre en pause' : revealIndex === revealWishes.length - 1 ? 'Recommencer' : 'Lecture automatique'}
+                    </button>
+                    <button type="button" className="reveal-step-button" onClick={() => moveReveal(1)} disabled={revealIndex === revealWishes.length - 1} aria-label="Vœu suivant">→</button>
+                  </div>
+                  <p className="reveal-hint">{revealPlaying ? 'Les souhaits se dévoilent doucement. Vous pouvez mettre la lecture en pause à tout moment.' : revealIndex === revealWishes.length - 1 ? 'Vous avez découvert tous les souhaits de ce sapin.' : `${revealWishes.length - revealIndex - 1} souhait${revealWishes.length - revealIndex - 1 > 1 ? 's' : ''} reste${revealWishes.length - revealIndex - 1 > 1 ? 'nt' : ''} à découvrir.`}</p>
+                </article>
+              </div>
+            )}
           </section>
         )}
 

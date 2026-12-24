@@ -16,7 +16,30 @@ function mapWish(row) {
     authorName: row.author_name,
     isAnonymous: row.is_anonymous,
     createdAt: row.created_at,
+    voiceMessage: row.voiceMessage || null,
   }
+}
+
+const VOICE_BUCKET = 'wish-audios'
+const MAX_VOICE_BYTES = 3 * 1024 * 1024
+const MAX_VOICE_DURATION_MS = 30_000
+const VOICE_MIME_EXTENSIONS = {
+  'audio/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+}
+
+function normalizeVoiceMimeType(value = '') {
+  const mimeType = String(value).split(';')[0].trim().toLowerCase()
+  if (!VOICE_MIME_EXTENSIONS[mimeType]) throw new Error('Format audio non pris en charge par le stockage.')
+  return mimeType
+}
+
+function isVoiceFeatureNotInstalled(error) {
+  return error?.code === '42P01' || error?.code === 'PGRST205'
+    || /wish_voice_messages.*(does not exist|not found|schema cache)/i.test(error?.message || '')
 }
 
 function createSlug() {
@@ -162,7 +185,31 @@ export async function listTreeWishes(treeId) {
     .eq('tree_id', treeId)
     .order('created_at', { ascending: true })
   if (error) throw error
-  return (data || []).map(mapWish)
+
+  const rows = data || []
+  if (!rows.length) return []
+
+  const { data: voiceRows, error: voiceError } = await supabase
+    .from('wish_voice_messages')
+    .select('id, wish_id, tree_id, author_id, mime_type, duration_ms, file_size_bytes, created_at')
+    .eq('tree_id', treeId)
+
+  // L'application reste utilisable avant l'exécution de la migration audio.
+  // L'enregistrement vocal lui-même affichera alors une erreur explicite.
+  if (voiceError && !isVoiceFeatureNotInstalled(voiceError)) throw voiceError
+
+  const voiceByWish = new Map((voiceRows || []).map(row => [row.wish_id, {
+    id: row.id,
+    wishId: row.wish_id,
+    treeId: row.tree_id,
+    authorId: row.author_id,
+    mimeType: row.mime_type,
+    durationMs: row.duration_ms,
+    fileSizeBytes: row.file_size_bytes,
+    createdAt: row.created_at,
+  }]))
+
+  return rows.map(row => mapWish({ ...row, voiceMessage: voiceByWish.get(row.id) || null }))
 }
 
 export async function addTreeWish(treeId, { text, color = 0, authorName = '', isAnonymous = true }) {
@@ -191,8 +238,112 @@ export async function addTreeWish(treeId, { text, color = 0, authorName = '', is
   return { wish: mapWish(data), user }
 }
 
+export async function uploadWishVoiceMessage(treeId, wishId, recording) {
+  requireSupabase()
+  if (!recording?.blob) throw new Error('Aucun enregistrement vocal à envoyer.')
+  if (recording.blob.size < 1) throw new Error('L’enregistrement vocal est vide.')
+  if (recording.blob.size > MAX_VOICE_BYTES) throw new Error('Le message vocal dépasse la limite de 3 Mo.')
+  const durationMs = Math.round(Number(recording.durationMs) || 0)
+  if (durationMs < 500 || durationMs > MAX_VOICE_DURATION_MS) throw new Error('La durée du message doit être comprise entre 0,5 et 30 secondes.')
+
+  const user = await ensureAnonymousSession()
+  const { data: wish, error: wishError } = await supabase
+    .from('wishes')
+    .select('id, tree_id, author_id')
+    .eq('id', wishId)
+    .maybeSingle()
+  if (wishError) throw wishError
+  if (!wish || wish.tree_id !== treeId) throw new Error('Le vœu associé à ce message est introuvable.')
+  if (wish.author_id !== user.id) throw new Error('Seul l’auteur du vœu peut lui joindre un message vocal.')
+
+  const mimeType = normalizeVoiceMimeType(recording.mimeType || recording.blob.type || 'audio/webm')
+  const extension = VOICE_MIME_EXTENSIONS[mimeType]
+  const storagePath = `${treeId}/${wishId}/${user.id}.${extension}`
+
+  const { error: uploadError } = await supabase.storage
+    .from(VOICE_BUCKET)
+    .upload(storagePath, recording.blob, {
+      contentType: mimeType,
+      cacheControl: '3600',
+      upsert: false,
+    })
+  if (uploadError) {
+    if (/bucket not found/i.test(uploadError.message || '')) {
+      throw new Error('Le stockage des messages vocaux n’est pas encore configuré. Exécutez la migration SQL des messages vocaux dans Supabase.')
+    }
+    throw uploadError
+  }
+
+  const { data, error } = await supabase
+    .from('wish_voice_messages')
+    .insert({
+      wish_id: wishId,
+      tree_id: treeId,
+      author_id: user.id,
+      storage_path: storagePath,
+      mime_type: mimeType,
+      duration_ms: durationMs,
+      file_size_bytes: recording.blob.size,
+    })
+    .select('id, wish_id, tree_id, author_id, mime_type, duration_ms, file_size_bytes, created_at')
+    .single()
+
+  if (error) {
+    await supabase.storage.from(VOICE_BUCKET).remove([storagePath])
+    if (isVoiceFeatureNotInstalled(error)) {
+      throw new Error('La base de données audio n’est pas encore installée. Exécutez la migration supabase/migrations/20261223_wish_voice_messages.sql.')
+    }
+    if (error.code === '23505') throw new Error('Ce vœu possède déjà un message vocal.')
+    throw error
+  }
+
+  return {
+    id: data.id,
+    wishId: data.wish_id,
+    treeId: data.tree_id,
+    authorId: data.author_id,
+    mimeType: data.mime_type,
+    durationMs: data.duration_ms,
+    fileSizeBytes: data.file_size_bytes,
+    createdAt: data.created_at,
+  }
+}
+
+export async function getWishVoiceAudioUrl(wishId, expiresIn = 900) {
+  requireSupabase()
+  await ensureAnonymousSession()
+  const { data: voiceMessage, error } = await supabase
+    .from('wish_voice_messages')
+    .select('storage_path')
+    .eq('wish_id', wishId)
+    .maybeSingle()
+  if (error) {
+    if (isVoiceFeatureNotInstalled(error)) throw new Error('La fonctionnalité vocale n’est pas encore installée sur ce projet.')
+    throw error
+  }
+  if (!voiceMessage?.storage_path) throw new Error('Ce vœu ne contient pas de message vocal.')
+
+  const { data, error: urlError } = await supabase.storage
+    .from(VOICE_BUCKET)
+    .createSignedUrl(voiceMessage.storage_path, Math.max(60, Math.min(3600, expiresIn)))
+  if (urlError) throw urlError
+  return data.signedUrl
+}
+
 export async function deleteTreeWish(wishId) {
   requireSupabase()
+  const { data: voiceMessage, error: voiceError } = await supabase
+    .from('wish_voice_messages')
+    .select('storage_path')
+    .eq('wish_id', wishId)
+    .maybeSingle()
+  if (voiceError && !isVoiceFeatureNotInstalled(voiceError)) throw voiceError
+
+  if (voiceMessage?.storage_path) {
+    const { error: storageError } = await supabase.storage.from(VOICE_BUCKET).remove([voiceMessage.storage_path])
+    if (storageError) throw new Error(`Impossible de supprimer le message vocal associé : ${storageError.message}`)
+  }
+
   const { error, count } = await supabase
     .from('wishes')
     .delete({ count: 'exact' })
@@ -208,6 +359,11 @@ export function subscribeToTreeWishes(treeId, onChange) {
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'wishes', filter: `tree_id=eq.${treeId}` },
+      onChange,
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'wish_voice_messages', filter: `tree_id=eq.${treeId}` },
       onChange,
     )
     .subscribe()
@@ -314,6 +470,17 @@ export async function deleteOwnedTree(treeId) {
   requireSupabase()
   const user = await getCurrentUser()
   if (!user) throw new Error('Connectez-vous pour supprimer ce sapin.')
+
+  const { data: voiceRows, error: voiceError } = await supabase
+    .from('wish_voice_messages')
+    .select('storage_path')
+    .eq('tree_id', treeId)
+  if (voiceError && !isVoiceFeatureNotInstalled(voiceError)) throw voiceError
+  const voicePaths = (voiceRows || []).map(row => row.storage_path).filter(Boolean)
+  if (voicePaths.length) {
+    const { error: storageError } = await supabase.storage.from(VOICE_BUCKET).remove(voicePaths)
+    if (storageError) throw new Error(`Impossible de supprimer les messages vocaux du sapin : ${storageError.message}`)
+  }
 
   const { data, error } = await supabase
     .from('trees')

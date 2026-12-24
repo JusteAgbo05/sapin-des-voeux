@@ -447,3 +447,7 @@
     filter: none !important;
   }
 }
+
+
+.christmas-intro .christmas-countdown { pointer-events: none; }
+.christmas-intro.is-exiting .christmas-countdown { animation: intro-controls-out .62s ease both; }

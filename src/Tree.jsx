@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { normalizeTreeSettings } from './treeCustomization.js'
 
 export const SLOTS = [
   [150,465],[260,470],[205,440],[95,478],[315,478],[140,385],[255,390],[200,345],
@@ -84,10 +85,10 @@ function addDecorativeBauble(tree, x, y, z, color, radius = 0.115) {
   tree.add(group)
 }
 
-function addBow(tree, x, y, z, scale = 1) {
+function addBow(tree, x, y, z, scale = 1, color = '#a72e39') {
   const bow = new THREE.Group()
   bow.position.set(x, y, z)
-  const ribbonMaterial = new THREE.MeshStandardMaterial({ color: '#a72e39', roughness: 0.48, metalness: 0.08 })
+  const ribbonMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.48, metalness: 0.08 })
   const loopGeometry = new THREE.TorusGeometry(0.105 * scale, 0.032 * scale, 8, 20)
   const left = new THREE.Mesh(loopGeometry, ribbonMaterial)
   left.scale.set(1.05, 0.7, 0.46)
@@ -99,7 +100,7 @@ function addBow(tree, x, y, z, scale = 1) {
   right.rotation.z = 0.38
   const knot = new THREE.Mesh(
     new THREE.SphereGeometry(0.047 * scale, 10, 8),
-    new THREE.MeshStandardMaterial({ color: '#d65b5c', roughness: 0.38 }),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.24), roughness: 0.38 }),
   )
   const tailGeometry = new THREE.ConeGeometry(0.055 * scale, 0.22 * scale, 4)
   const tailLeft = new THREE.Mesh(tailGeometry, ribbonMaterial)
@@ -112,11 +113,11 @@ function addBow(tree, x, y, z, scale = 1) {
   tree.add(bow)
 }
 
-function addSnowflake(tree, x, y, z, scale = 1) {
+function addSnowflake(tree, x, y, z, scale = 1, color = '#f3ead6') {
   const group = new THREE.Group()
   group.position.set(x, y, z)
   group.scale.setScalar(scale)
-  const material = new THREE.MeshStandardMaterial({ color: '#f3ead6', metalness: 0.34, roughness: 0.38, emissive: '#e5d6b8', emissiveIntensity: 0.08 })
+  const material = new THREE.MeshStandardMaterial({ color, metalness: 0.34, roughness: 0.38, emissive: color, emissiveIntensity: 0.08 })
   const rodGeometry = new THREE.CylinderGeometry(0.018, 0.018, 0.42, 6)
   for (let index = 0; index < 3; index += 1) {
     const rod = new THREE.Mesh(rodGeometry, material)
@@ -126,6 +127,36 @@ function addSnowflake(tree, x, y, z, scale = 1) {
   const center = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), material)
   group.add(center)
   tree.add(group)
+  return group
+}
+
+function addAngelTopper(tree, color = '#f3d58a') {
+  const angel = new THREE.Group()
+  angel.position.set(0, 5.55, 0.08)
+  const gold = new THREE.MeshStandardMaterial({ color, metalness: 0.62, roughness: 0.28, emissive: color, emissiveIntensity: 0.16 })
+  const ivory = new THREE.MeshStandardMaterial({ color: '#f5ead5', roughness: 0.42, metalness: 0.08 })
+  const robe = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.48, 8), gold)
+  robe.position.y = -0.08
+  robe.castShadow = true
+  angel.add(robe)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 14), ivory)
+  head.position.y = 0.23
+  head.castShadow = true
+  angel.add(head)
+  const wingGeometry = new THREE.SphereGeometry(0.15, 16, 12)
+  const leftWing = new THREE.Mesh(wingGeometry, ivory)
+  leftWing.scale.set(1.2, 0.55, 0.34)
+  leftWing.position.set(-0.18, 0.04, -0.015)
+  leftWing.rotation.z = 0.3
+  const rightWing = leftWing.clone()
+  rightWing.position.x = 0.18
+  rightWing.rotation.z = -0.3
+  angel.add(leftWing, rightWing)
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.018, 8, 24), gold)
+  halo.position.set(0, 0.38, 0)
+  angel.add(halo)
+  tree.add(angel)
+  return angel
 }
 
 function addPresent(scene, position, color, rotation) {
@@ -189,12 +220,39 @@ function makeGlowTexture() {
   return texture
 }
 
-function createScene(scene) {
+function createScene(scene, rawSettings = {}) {
+  const settings = normalizeTreeSettings(rawSettings)
+  const palette = {
+    heritage: {
+      baubles: ['#a9343e', '#d6a34b', '#a9343e', '#d7b96f', '#2b78ad'],
+      bow: '#a72e39', star: '#ffe6a0', snow: '#f3ead6', core: '#0b4a36',
+      branches: ['#155d42', '#1b704b', '#226f4a'],
+      needles: ['#0e503a', '#176546', '#1f7951', '#2c8459'],
+    },
+    frost: {
+      baubles: ['#4b8fc4', '#c7d4e4', '#edf4f6', '#6a9fbd', '#d7e4ee'],
+      bow: '#6f9eb9', star: '#eaf4ff', snow: '#eaf4ff', core: '#17384d',
+      branches: ['#24536d', '#2e6680', '#397a91'],
+      needles: ['#285c76', '#397a91', '#5d9bb0', '#8bbac9'],
+    },
+    forest: {
+      baubles: ['#176548', '#d5b36a', '#e9dec5', '#237c5a', '#b68e4f'],
+      bow: '#b68e4f', star: '#f4d99b', snow: '#e9eee7', core: '#123f2f',
+      branches: ['#104b36', '#15583d', '#1d6847'],
+      needles: ['#0d4934', '#145b3e', '#1d704b', '#39865c'],
+    },
+  }[settings.theme]
+  const garlandConfig = {
+    champagne: { wire: '#d8ad62', bulbs: ['#ffe6a6', '#ffd19a', '#d8efff'] },
+    warm: { wire: '#e8d7b2', bulbs: ['#fff1cf', '#ffe6b6', '#fff8e6'] },
+    multicolor: { wire: '#d8ad62', bulbs: ['#ff7778', '#68aef0', '#ffd45d', '#70d0a0', '#cb91df'] },
+  }[settings.garland]
   scene.background = null
   scene.fog = new THREE.FogExp2('#101a31', 0.009)
 
   const tree = new THREE.Group()
-  tree.scale.setScalar(1.08)
+  const silhouetteScale = { classic: [1.08, 1.08, 1.08], slim: [0.88, 1.13, 0.88], lush: [1.16, 1.02, 1.16] }[settings.silhouette]
+  tree.scale.set(...silhouetteScale)
   scene.add(tree)
 
   // Tronc légèrement irrégulier, visible entre les branches et les cadeaux.
@@ -211,7 +269,7 @@ function createScene(scene) {
   // les quatre étages coniques trop réguliers de l'ancien modèle.
   const core = new THREE.Mesh(
     new THREE.ConeGeometry(1.78, 4.62, 56, 20),
-    new THREE.MeshStandardMaterial({ color: '#0b4a36', roughness: 0.96, metalness: 0.015 }),
+    new THREE.MeshStandardMaterial({ color: palette.core, roughness: 0.96, metalness: 0.015 }),
   )
   core.position.y = 3.06
   core.castShadow = true
@@ -224,7 +282,7 @@ function createScene(scene) {
   const needlesPerCluster = 5
   const branchTotal = 3 * (branchesPerLevel + 2) + (levels - 3) * branchesPerLevel
   const needleCount = branchTotal * clusterSteps.length * needlesPerCluster
-  const branchColors = ['#155d42', '#1b704b', '#226f4a']
+  const branchColors = palette.branches
   const branchGeometry = new THREE.CylinderGeometry(0.018, 0.062, 1, 7, 1)
   const branchMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 })
   const branches = new THREE.InstancedMesh(branchGeometry, branchMaterial, branchTotal)
@@ -238,7 +296,7 @@ function createScene(scene) {
   needles.receiveShadow = true
   const dummy = new THREE.Object3D()
   const up = new THREE.Vector3(0, 1, 0)
-  const needleColors = ['#0e503a', '#176546', '#1f7951', '#2c8459']
+  const needleColors = palette.needles
   let needleIndex = 0
 
   // Branches disposées en couronnes décalées : leur longueur diminue vers la cime.
@@ -306,7 +364,7 @@ function createScene(scene) {
   // Quelques touches de neige reposent sur les branches extérieures.
   const snowCount = 76
   const snowGeometry = new THREE.SphereGeometry(1, 10, 7)
-  const snowMaterial = new THREE.MeshStandardMaterial({ color: '#e9eee9', roughness: 0.96 })
+  const snowMaterial = new THREE.MeshStandardMaterial({ color: palette.snow, roughness: 0.96 })
   const snow = new THREE.InstancedMesh(snowGeometry, snowMaterial, snowCount)
   let snowIndex = 0
   for (let level = 0; level < levels && snowIndex < snowCount; level += 1) {
@@ -331,13 +389,14 @@ function createScene(scene) {
   tree.add(snow)
 
   // Décorations fixes : boules laquées, nœuds et flocons pour enrichir le feuillage.
-  const fixedBaubles = [
-    [1.58, -1.34, '#a9343e', 0.13], [1.88, 1.34, '#d6a34b', 0.13],
-    [2.3, -1.42, '#d3a34c', 0.115], [2.62, 1.42, '#a9343e', 0.125],
-    [3.08, -1.36, '#a9343e', 0.105], [3.42, 1.36, '#d7b96f', 0.11],
-    [3.88, -1.32, '#d7b96f', 0.095], [4.36, 1.3, '#a9343e', 0.09],
-    [2.78, 1.72, '#2b78ad', 0.1], [4.0, -1.78, '#2b78ad', 0.095],
+  const fixedBaubleLayout = [
+    [1.58, -1.34, 0.13], [1.88, 1.34, 0.13],
+    [2.3, -1.42, 0.115], [2.62, 1.42, 0.125],
+    [3.08, -1.36, 0.105], [3.42, 1.36, 0.11],
+    [3.88, -1.32, 0.095], [4.36, 1.3, 0.09],
+    [2.78, 1.72, 0.1], [4.0, -1.78, 0.095],
   ]
+  const fixedBaubles = fixedBaubleLayout.map(([y, angle, radius], index) => [y, angle, palette.baubles[index % palette.baubles.length], radius])
   fixedBaubles.forEach(([y, angle, color, radius]) => {
     const position = getTreeSurfacePosition(y, angle, radius * 0.52)
     addDecorativeBauble(tree, position.x, position.y, position.z, color, radius)
@@ -345,15 +404,15 @@ function createScene(scene) {
   const bowOne = getTreeSurfacePosition(2.0, -1.08, 0.12)
   const bowTwo = getTreeSurfacePosition(3.16, 1.08, 0.1)
   const bowThree = getTreeSurfacePosition(4.35, -1.1, 0.08)
-  addBow(tree, bowOne.x, bowOne.y, bowOne.z, 0.88)
-  addBow(tree, bowTwo.x, bowTwo.y, bowTwo.z, 0.78)
-  addBow(tree, bowThree.x, bowThree.y, bowThree.z, 0.68)
+  addBow(tree, bowOne.x, bowOne.y, bowOne.z, 0.88, palette.bow)
+  addBow(tree, bowTwo.x, bowTwo.y, bowTwo.z, 0.78, palette.bow)
+  addBow(tree, bowThree.x, bowThree.y, bowThree.z, 0.68, palette.bow)
   const flakeOne = getTreeSurfacePosition(2.82, 0.55, 0.12)
   const flakeTwo = getTreeSurfacePosition(3.78, -0.6, 0.1)
   const flakeThree = getTreeSurfacePosition(4.72, 0.45, 0.08)
-  addSnowflake(tree, flakeOne.x, flakeOne.y, flakeOne.z, 0.78)
-  addSnowflake(tree, flakeTwo.x, flakeTwo.y, flakeTwo.z, 0.66)
-  addSnowflake(tree, flakeThree.x, flakeThree.y, flakeThree.z, 0.55)
+  addSnowflake(tree, flakeOne.x, flakeOne.y, flakeOne.z, 0.78, palette.snow)
+  addSnowflake(tree, flakeTwo.x, flakeTwo.y, flakeTwo.z, 0.66, palette.snow)
+  addSnowflake(tree, flakeThree.x, flakeThree.y, flakeThree.z, 0.55, palette.snow)
 
   // Guirlande en spirale, avec un fil plus fin et des ampoules plus nombreuses.
   const garlandPoints = []
@@ -369,7 +428,7 @@ function createScene(scene) {
   }
   const garland = new THREE.Mesh(
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(garlandPoints), 420, 0.014, 8, false),
-    new THREE.MeshStandardMaterial({ color: '#d8ad62', metalness: 0.78, roughness: 0.24, emissive: '#b87a29', emissiveIntensity: 0.23 }),
+    new THREE.MeshStandardMaterial({ color: garlandConfig.wire, metalness: 0.78, roughness: 0.24, emissive: garlandConfig.wire, emissiveIntensity: 0.23 }),
   )
   tree.add(garland)
 
@@ -389,7 +448,7 @@ function createScene(scene) {
     bulb.scale.setScalar(index % 10 === 0 ? 1.42 : 1)
     bulb.updateMatrix()
     bulbs.setMatrixAt(index, bulb.matrix)
-    const baseColor = new THREE.Color(index % 7 === 0 ? '#d8efff' : index % 4 === 0 ? '#ffd19a' : '#ffe6a6')
+    const baseColor = new THREE.Color(garlandConfig.bulbs[index % garlandConfig.bulbs.length])
     bulbBaseColors.push(baseColor)
     bulbs.setColorAt(index, baseColor)
   }
@@ -400,25 +459,30 @@ function createScene(scene) {
   // Étoile facettée et épaisse, avec un cœur lumineux en relief.
   const star = new THREE.Mesh(
     makeStar(),
-    new THREE.MeshPhysicalMaterial({ color: '#ffe6a0', emissive: '#f4bd45', emissiveIntensity: 0.72, metalness: 0.55, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    new THREE.MeshPhysicalMaterial({ color: palette.star, emissive: palette.star, emissiveIntensity: 0.72, metalness: 0.55, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08 }),
   )
   star.position.set(0, 5.55, 0.04)
   star.scale.setScalar(1.08)
+  star.visible = settings.topper === 'star'
   star.castShadow = true
   const starCore = new THREE.Mesh(
     makeStar(0.22, 0.095),
-    new THREE.MeshPhysicalMaterial({ color: '#fff7d8', emissive: '#fff0b1', emissiveIntensity: 0.8, metalness: 0.22, roughness: 0.12, clearcoat: 1 }),
+    new THREE.MeshPhysicalMaterial({ color: '#fff7e4', emissive: palette.star, emissiveIntensity: 0.8, metalness: 0.22, roughness: 0.12, clearcoat: 1 }),
   )
   starCore.position.z = 0.105
   starCore.scale.setScalar(0.9)
   star.add(starCore)
   tree.add(star)
+  const snowflakeTopper = addSnowflake(tree, 0, 5.58, 0.12, 1.2, palette.star)
+  snowflakeTopper.visible = settings.topper === 'snowflake'
+  const angelTopper = addAngelTopper(tree, palette.star)
+  angelTopper.visible = settings.topper === 'angel'
 
-  const starLight = new THREE.PointLight('#ffd47a', 1.05, 5.2, 1.65)
+  const starLight = new THREE.PointLight(palette.star, 1.05, 5.2, 1.65)
   starLight.position.set(0, 5.48, 0.52)
   tree.add(starLight)
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeGlowTexture(), color: '#ffe0a0', transparent: true,
+    map: makeGlowTexture(), color: palette.star, transparent: true,
     opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false,
   }))
   starGlow.position.set(0, 5.55, -0.02)
@@ -493,10 +557,20 @@ function createScene(scene) {
   fillLight.position.set(4, 4, 4)
   scene.add(fillLight)
 
-  return { tree, bulbs, bulbBaseColors, star, starLight, starGlow, starField, lighting, ornaments, flakeGeometry }
+  return { tree, core, bulbs, bulbBaseColors, star, starLight, starGlow, starField, lighting, ornaments, flakeGeometry, snowflakeTopper, angelTopper }
 }
 
-export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
+export default function Tree({ lit, wishes, picked, onPick, canvasRef, settings = {} }) {
+  const normalizedSettings = normalizeTreeSettings(settings)
+  // Seuls les réglages qui changent réellement la géométrie ou les matériaux recréent la scène.
+  // La couleur du prochain vœu et l'éclairage sont appliqués sans reconstruire WebGL.
+  const settingsKey = JSON.stringify({ silhouette: normalizedSettings.silhouette, theme: normalizedSettings.theme, topper: normalizedSettings.topper, garland: normalizedSettings.garland })
+  const fallbackScale = normalizedSettings.silhouette === 'slim' ? 0.88 : normalizedSettings.silhouette === 'lush' ? 1.12 : 1
+  const fallbackPalette = {
+    heritage: { light: '#58b77a', mid: '#16764d', dark: '#0c422f', topper: '#f0b938', bulbs: ['#ffd978', '#b9e7ff'] },
+    frost: { light: '#9ac6de', mid: '#3c789e', dark: '#183b58', topper: '#e7f2ff', bulbs: ['#d7eaff', '#ffffff'] },
+    forest: { light: '#65aa84', mid: '#1b664b', dark: '#103d31', topper: '#e7c77f', bulbs: ['#e8c77c', '#c2e7d2'] },
+  }[normalizedSettings.theme]
   const hostRef = useRef(null)
   const sceneRef = useRef(null)
   const onPickRef = useRef(onPick)
@@ -544,7 +618,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.12
 
-    const { tree, bulbs, bulbBaseColors, star, starLight, starGlow, starField, lighting, ornaments, flakeGeometry } = createScene(scene)
+    const { tree, core, bulbs, bulbBaseColors, star, starLight, starGlow, starField, lighting, ornaments, flakeGeometry } = createScene(scene, normalizedSettings)
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
@@ -559,8 +633,12 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
       const narrow = width < 620
       const targetY = 2.8
       camera.aspect = width / height
-      const horizontalFit = 7.3 / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
-      const distance = Math.max(narrow ? 17.5 : 16.5, horizontalFit)
+      const horizontalTarget = narrow ? 5.8 : 7.3
+      const horizontalFit = horizontalTarget / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
+      const distance = Math.max(narrow ? 14.5 : 16.5, horizontalFit)
+      // Réduit la charge GPU sur les téléphones sans dégrader l'affichage sur desktop.
+      const pixelRatioCap = narrow ? 1.35 : width < 980 ? 1.5 : 1.75
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap))
       camera.position.set(0, targetY + 0.72, distance)
       camera.lookAt(0, targetY, 0)
       camera.updateProjectionMatrix()
@@ -642,7 +720,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
     canvas.addEventListener('pointercancel', cancelDrag)
     if (!resizeObserver) window.addEventListener('resize', resize)
     resize()
-    sceneRef.current = { scene, camera, renderer, tree, bulbs, star, starLight, starGlow, starField, lighting, ornaments, clock }
+    sceneRef.current = { scene, camera, renderer, tree, core, bulbs, star, starLight, starGlow, starField, lighting, ornaments, clock }
 
     if (reducedMotion) {
       renderer.render(scene, camera)
@@ -722,7 +800,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
       textures.forEach(texture => texture.dispose())
       sceneRef.current = null
     }
-  }, [canvasRef])
+  }, [canvasRef, settingsKey])
 
   const startFallbackDrag = event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -748,7 +826,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
     drag.yaw += deltaX * 0.009
     drag.lastX = event.clientX
     drag.lastY = event.clientY
-    const scale = Math.max(0.38, Math.abs(Math.cos(drag.yaw)))
+    const scale = Math.max(0.38, Math.abs(Math.cos(drag.yaw))) * fallbackScale
     fallbackGroupRef.current?.setAttribute('transform', `translate(200 0) scale(${scale} 1) translate(-200 0)`)
   }
 
@@ -773,14 +851,12 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
     current.starLight.intensity = lit ? 2.3 : 0.45
     current.star.material.emissiveIntensity = lit ? 1.35 : 0.3
     current.starGlow.material.opacity = lit ? 0.24 : 0.07
-    current.tree.traverse(object => {
-      if (object.isMesh && object.geometry.type === 'ConeGeometry') {
-        object.material.emissive?.set(lit ? '#062312' : '#000000')
-        object.material.emissiveIntensity = lit ? 0.22 : 0
-      }
-    })
+    // Seul le volume central du feuillage reçoit cette correction d'ambiance ;
+    // les cônes décoratifs (notamment la robe de l'ange) gardent leur matériau.
+    current.core.material.emissive?.set(lit ? '#062312' : '#000000')
+    current.core.material.emissiveIntensity = lit ? 0.22 : 0
     current.renderer.render(current.scene, current.camera)
-  }, [lit])
+  }, [lit, settingsKey])
 
   useEffect(() => {
     const current = sceneRef.current
@@ -870,7 +946,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
     renderedWishIdsRef.current = nextIds
     ornamentsInitializedRef.current = true
     current.renderer.render(current.scene, current.camera)
-  }, [wishes])
+  }, [wishes, settingsKey])
 
   useEffect(() => {
     const current = sceneRef.current
@@ -896,27 +972,43 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
             onPointerCancel={event => { fallbackDragRef.current.pointerId = null }}>
             <defs>
               <linearGradient id="fallback-bough" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#58b77a" />
-                <stop offset="0.52" stopColor="#16764d" />
-                <stop offset="1" stopColor="#0c422f" />
+                <stop offset="0" stopColor={fallbackPalette.light} />
+                <stop offset="0.52" stopColor={fallbackPalette.mid} />
+                <stop offset="1" stopColor={fallbackPalette.dark} />
               </linearGradient>
               <radialGradient id="fallback-star">
-                <stop stopColor="#fff9d9" />
-                <stop offset="1" stopColor="#f0b938" />
+                <stop stopColor="#fff9e9" />
+                <stop offset="1" stopColor={fallbackPalette.topper} />
               </radialGradient>
               <filter id="fallback-glow" x="-100%" y="-100%" width="300%" height="300%">
                 <feGaussianBlur stdDeviation="5" result="blur" />
                 <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
               </filter>
             </defs>
-            <g ref={fallbackGroupRef}>
+            <g ref={fallbackGroupRef} transform={`translate(200 0) scale(${fallbackScale} 1) translate(-200 0)`}>
               <ellipse cx="200" cy="538" rx="152" ry="16" fill="#d9e7ef" opacity="0.55" />
               <path d="M200 185 363 506Q200 548 37 506Z" fill="url(#fallback-bough)" />
               <path d="M200 112 319 365Q200 404 81 365Z" fill="url(#fallback-bough)" />
               <path d="M200 54 278 230Q200 263 122 230Z" fill="url(#fallback-bough)" />
               <path d="M181 490h38v55h-38z" fill="#68452f" />
-              <path d="M200 12 211 43 244 44 219 64 228 96 200 77 172 96 181 64 156 44 189 43Z"
-                fill="url(#fallback-star)" filter={lit ? 'url(#fallback-glow)' : undefined} />
+              {normalizedSettings.topper === 'star' && (
+                <path d="M200 12 211 43 244 44 219 64 228 96 200 77 172 96 181 64 156 44 189 43Z"
+                  fill="url(#fallback-star)" filter={lit ? 'url(#fallback-glow)' : undefined} />
+              )}
+              {normalizedSettings.topper === 'snowflake' && (
+                <g transform="translate(200 56)" stroke={fallbackPalette.topper} strokeWidth="6" strokeLinecap="round" filter={lit ? 'url(#fallback-glow)' : undefined}>
+                  <path d="M0 -42V42M-36 -21 36 21M-36 21 36 -21" />
+                  <circle r="7" fill={fallbackPalette.topper} stroke="none" />
+                </g>
+              )}
+              {normalizedSettings.topper === 'angel' && (
+                <g transform="translate(200 52)" filter={lit ? 'url(#fallback-glow)' : undefined}>
+                  <circle cy="-16" r="11" fill="#f5ead5" />
+                  <path d="M0 -5 -20 35H20Z" fill={fallbackPalette.topper} />
+                  <path d="M-10 -3Q-44 -28 -37 14Q-24 9 -8 10M10 -3Q44 -28 37 14Q24 9 8 10" fill="#f5ead5" stroke={fallbackPalette.topper} strokeWidth="3" />
+                  <ellipse cy="-31" rx="14" ry="4" fill="none" stroke={fallbackPalette.topper} strokeWidth="3" />
+                </g>
+              )}
               <g className="applique-motifs" aria-hidden="true">
                 {[
                   [126, 432, '#b44d4e'], [274, 432, '#d8ad58'],
@@ -934,7 +1026,7 @@ export default function Tree({ lit, wishes, picked, onPick, canvasRef }) {
               const x = 200 + Math.sin(angle) * (142 * (1 - progress) + 8)
               const y = 494 - progress * 370
               return <circle key={index} cx={x} cy={y} r={index % 5 === 0 ? 4 : 2.6}
-                fill={index % 3 === 0 ? '#b9e7ff' : '#ffd978'} opacity={lit ? 0.92 : 0.32}
+                fill={fallbackPalette.bulbs[index % fallbackPalette.bulbs.length]} opacity={lit ? 0.92 : 0.32}
                 className={lit ? 'fallback-light' : undefined} />
               })}
               {wishes.map((wish, index) => {

@@ -15,18 +15,23 @@ Une expérience de Noël interactive réalisée dans le cadre du **Christmas Dev
 La plateforme s'organise autour de six espaces :
 
 - **Accueil** - découverte de l'univers et accès à l'atelier.
-- **Personnaliser** - exploration du sapin en 3D, choix de la couleur des boules et activation de l'éclairage.
+- **Personnaliser** - atelier 3D avec choix de la silhouette du sapin, de l'univers décoratif, du sommet (étoile, flocon ou ange), du style de guirlande, de l'éclairage et de la couleur des nouveaux vœux.
 - **Mes vœux** - consultation et gestion des souhaits accrochés.
 - **Galerie** - découverte des sapins publics de la communauté, recherche par nom et tri par date ou nombre de vœux.
 - **Partager** - export de l'aperçu en PNG et partage via les fonctionnalités disponibles dans le navigateur.
 - **Mon espace** - liste des sapins appartenant à la session connectée, consultation des statistiques, renommage, gestion de la visibilité, ouverture/fermeture des nouveaux vœux et suppression des créations.
+- **Révélation** - découverte progressive des vœux, mise en lumière de chaque décoration, lecture automatique ou navigation manuelle et écoute des messages vocaux associés.
 
 ## Fonctionnalités
+- **Compte à rebours de Noël au Bénin :** décompte en direct jusqu’au 25 décembre à minuit, heure du Bénin, visible sur l’écran d’ouverture et dans la barre supérieure persistante.
+- **Navigation persistante :** l’en-tête reste accessible pendant le défilement, sur ordinateur comme sur mobile.
 
 - Sapin de Noël en 3D avec Three.js et scène SVG de repli si WebGL n'est pas disponible.
 - Rotation du sapin à la souris ou au toucher.
 - Jusqu'à 16 vœux, avec six couleurs de décorations.
+- Personnalisation avancée enregistrée dans les paramètres JSONB de chaque sapin : silhouette classique/élancée/généreuse, thèmes tradition/hiver/forêt, sommet personnalisable, guirlandes champagne/blanc chaud/multicolores et éclairage.
 - Sélection d'une boule pour lire le souhait correspondant.
+- Mode « Révéler les vœux » : présentation immersive d'un souhait à la fois, progression par décoration, lecture automatique réglable, navigation précédente/suivante et mise en évidence de la boule sélectionnée dans la scène 3D.
 - Ajout et retrait des vœux.
 - Liens uniques pour partager un même sapin avec ses proches.
 - Synchronisation des nouveaux vœux avec Supabase Realtime.
@@ -35,6 +40,9 @@ La plateforme s'organise autour de six espaces :
 - Connexion du propriétaire depuis un autre appareil à partir du lien de son sapin.
 - Galerie communautaire des sapins publics avec recherche, tri et accès direct aux créations.
 - Réactions aux vœux : cœur, étoile ou flocon, avec une réaction active par personne et par message.
+- Messages vocaux facultatifs de 30 secondes maximum, enregistrés depuis le navigateur et attachés à une décoration.
+- Stockage audio privé dans Supabase Storage, avec URL signée pour l’écoute et droits contrôlés par RLS.
+- Notification du propriétaire lorsqu’un invité ajoute un message vocal à un vœu.
 - Centre de notifications privé pour les nouveaux vœux reçus et les réactions, avec mise à jour en temps réel.
 - Espace personnel pour retrouver ses sapins, consulter le nombre de vœux reçus et gérer les paramètres de chaque création.
 - Sauvegarde de l’identifiant du sapin courant dans le navigateur avec `localStorage`.
@@ -58,7 +66,7 @@ La plateforme s'organise autour de six espaces :
 
 ### Prérequis
 
-- Node.js 20 ou une version LTS récente
+- Node.js 22 ou une version plus récente
 - npm
 
 ### Démarrer en local
@@ -90,6 +98,10 @@ L’image de couverture de l’introduction est conservée dans `public/images/c
 Le fichier audio est placé dans `public/audio/ambiance-noel.mp3` et servi à l'adresse `/audio/ambiance-noel.mp3`. Vérifiez que la licence du morceau autorise sa diffusion sur le site déployé et conservez toute attribution exigée par sa source.
 
 Si le fichier audio est remplacé, gardez le même nom ou adaptez le chemin dans `src/music.js`.
+
+## Messages vocaux
+
+Pour activer les enregistrements vocaux, exécutez `supabase/migrations/20261223_wish_voice_messages.sql` dans le SQL Editor de Supabase. Cette migration crée la table `wish_voice_messages`, le bucket privé `wish-audios` et les règles RLS/Storage associées. Le détail de la procédure et des limites est décrit dans `docs/VOICE_MESSAGES_SETUP.md`.
 
 ## Déploiement
 
@@ -128,3 +140,29 @@ Les notifications sont privées : seul leur destinataire peut les consulter et l
 La carte de prévisualisation utilisée lors du partage (WhatsApp et autres réseaux) est servie publiquement depuis `public/images/og-sapin-des-voeux.jpg` au format 1200 × 630. Les métadonnées Open Graph et Twitter correspondantes sont définies directement dans `index.html`.
 
 Le favicon et les icônes de l'application sont disponibles dans `public/` : `favicon.svg`, `favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png` et les icônes Android référencées dans `site.webmanifest`.
+
+
+## Aperçus personnalisés lors du partage
+
+Chaque lien public de sapin (`/sapin/<slug>`) possède désormais une prévisualisation sociale personnalisée. Les robots de WhatsApp et des autres réseaux reçoivent un HTML avec le nom du sapin, une courte description et une image PNG générée à partir de ses paramètres (univers, silhouette, ornement de sommet et nombre de vœux). Les visiteurs humains continuent d'ouvrir l'application React normalement.
+
+Les fonctions Vercel utilisent les variables Supabase déjà configurées : `VITE_SUPABASE_URL` et `VITE_SUPABASE_PUBLISHABLE_KEY`. Elles ne lisent que les sapins publics et restent soumises aux politiques RLS. Aucune clé `Secret` ou `service_role` n'est utilisée. La génération d'image utilise `@vercel/og` et nécessite Node.js 22 ou plus récent.
+
+Voir [`docs/APERCUS_PARTAGE_PERSONNALISES.md`](docs/APERCUS_PARTAGE_PERSONNALISES.md) pour les détails et les commandes de vérification.
+
+## Personnalisation du sapin
+
+Les préférences visuelles sont enregistrées dans la colonne JSONB `settings` de la table `trees`. Aucune migration supplémentaire n'est nécessaire : le schéma initial possède déjà ce champ. Le propriétaire peut prévisualiser ses choix dans l'atelier puis cliquer sur **Enregistrer mon style** pour les conserver. Les visiteurs peuvent choisir la couleur de leur propre vœu, mais les commandes qui changent l'apparence générale du sapin sont réservées à son propriétaire et protégées par les politiques RLS existantes.
+
+Pour les détails sur les options, les droits et les adaptations responsive, consulter [`docs/PERSONNALISATION_SAPIN.md`](docs/PERSONNALISATION_SAPIN.md).
+
+Les choix disponibles sont :
+
+- **Silhouette :** classique, élancée ou généreuse.
+- **Univers :** tradition (rouge et or), hiver (bleu et argent) ou forêt (vert et champagne).
+- **Sommet :** étoile, flocon ou ange.
+- **Guirlande :** champagne, blanc chaud ou multicolore.
+- **Éclairage :** activé ou désactivé.
+- **Couleur par défaut des vœux :** six finitions disponibles.
+
+L'atelier place la scène 3D en premier sur smartphone, puis empile le catalogue et le formulaire de vœu en panneaux séparés. Les options du propriétaire restent utilisables au toucher et la scène peut être tournée au doigt.

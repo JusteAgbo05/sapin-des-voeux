@@ -1,5 +1,22 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/sapin/:slug", "destination": "/" }
+    {
+      "source": "/sapin/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": {
+            "re": "(?i).*(whatsapp|facebookexternalhit|facebot|twitterbot|linkedinbot|telegrambot|discordbot|slackbot|pinterestbot|skypeuripreview|viber|bot).*"
+          }
+        }
+      ],
+      "destination": "/api/share-preview?slug=:slug"
+    },
+    {
+      "source": "/sapin/:slug",
+      "destination": "/"
+    }
   ]
 }
